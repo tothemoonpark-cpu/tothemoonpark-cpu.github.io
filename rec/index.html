@@ -142,6 +142,14 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
       </div>
     </div>
 
+    <div id="inappBanner" class="banner hide" style="border-color:#f59e0b;background:rgba(245,158,11,.12)">
+      <div class="banner-t" id="inappTxt">⚠️ 카톡·텔레그램 등 앱 내 브라우저에서는 실시간 음성인식이 제한됩니다. <b>Chrome</b>에서 열어 주세요.</div>
+      <div class="banner-b">
+        <button id="btnOpenChrome" class="sm primary">🌐 Chrome으로 열기</button>
+        <button id="btnCopyAppUrl" class="sm">전용 링크 복사</button>
+      </div>
+    </div>
+
     <div id="netbar" class="netbar hide">⚠️ 인터넷 연결이 끊겼습니다. 실시간 전사와 텔방 전송이 멈출 수 있습니다.</div>
 
     <section class="console" id="console">
@@ -218,7 +226,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
 
 /* ---------- 저장 키 ---------- */
 var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
-var DEFAULTS = {file:true, split:false, audioTg:false};
+var DEFAULTS = {file:true, split:false, audioTg:false, audioRec:false};
 
 var $ = function(id){ return document.getElementById(id); };
 var el = {
@@ -537,8 +545,14 @@ function buildRecognition(){
     if(out) interimTxt = out.trim();
     renderInterim();
   };
+  r.onspeechstart = function(){
+    if(mode === 'rec') setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
+  };
   r.onerror = function(e){
     var err = e.error || '';
+    if(err === 'network'){
+      setBadge('⚠️ 음성인식 네트워크 오류 — 인터넷 연결을 확인하세요 (자동 재시도 중)', 'err');
+    }
     if(err === 'not-allowed' || err === 'service-not-allowed'){
       wantMic = false;
       setBadge(gUMok
@@ -614,17 +628,21 @@ async function startRecording(){
   setMode('starting');
   setBadge('마이크 권한을 확인하는 중…', 'busy');
 
-  try{
-    media = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:true, channelCount:1 }
-    });
-  }catch(e){
-    setMode('idle');
-    setBadge('⚠️ 마이크 권한이 필요합니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
-    toast('마이크 권한을 허용해 주세요');
-    return;
+  media = null;
+  gUMok = false;
+  if(opt.audioRec){
+    try{
+      media = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:true, channelCount:1 }
+      });
+      gUMok = true;
+    }catch(e){
+      setMode('idle');
+      setBadge('⚠️ 마이크 권한이 필요합니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
+      toast('마이크 권한을 허용해 주세요');
+      return;
+    }
   }
-  gUMok = true;
 
   if(keepRecovered){
     var q = queue(); q.unshift(keepRecovered); setQueue(q);
@@ -645,7 +663,7 @@ async function startRecording(){
   updateCounts();
   audioBlob = null; el.btnAudio.classList.add('hide');
 
-  startMediaRecorder(media);
+  if(media) startMediaRecorder(media);
   lockScreen();
   startTimer();
 
@@ -688,7 +706,7 @@ function finishStop(shouldSend){
 
   if(!S || !S.segs.length){
     setMode('idle');
-    setBadge('전사된 문장이 없습니다. 마이크 권한과 인터넷 연결을 확인하세요.', 'err');
+    setBadge(isInAppBrowser() ? '⚠️ 카톡·앱 내 브라우저에서는 음성인식이 차단됩니다. 상단 [Chrome으로 열기]를 눌러 주세요.' : '전사된 문장이 없습니다. Chrome 마이크 권한과 인터넷 연결을 확인하세요.', 'err');
     return;
   }
   sendCurrent();
@@ -963,6 +981,7 @@ el.btnSave.addEventListener('click', function(){
   opt = {file: el.optFile.checked, split: el.optSplit.checked, audioTg: el.optAudioTg.checked};
   saveJSON(K.opt, opt);
   loadCfg();
+checkBrowserEnv();
   el.modal.classList.add('hide');
   toast((t && c) ? '설정을 저장했습니다 ✅' : '설정을 저장했습니다 (일부 비어 있음)');
 });
@@ -1017,7 +1036,52 @@ document.addEventListener('visibilitychange', function(){ if(document.visibility
 
 /* ---------- 부트 ---------- */
 function boot(){
-  consumeCfgLink();
+  function isInAppBrowser(){
+  var ua = navigator.userAgent || '';
+  return /KAKAOTALK|Telegram|NAVER|Instagram|FBAN|FBAV|Line|; wv\)/i.test(ua);
+}
+function buildShareUrl(){
+  var base = location.origin + location.pathname;
+  if(cfg.token && cfg.chat){
+    var raw = JSON.stringify({t:cfg.token, c:cfg.chat});
+    var bytes = new TextEncoder().encode(raw);
+    var bin = '';
+    for(var i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+    var b64 = btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    return base + '#cfg=' + b64;
+  }
+  return base;
+}
+function checkBrowserEnv(){
+  var b = $('inappBanner');
+  if(!b) return;
+  if(isInAppBrowser() || !getSR()){
+    b.classList.remove('hide');
+    if(!getSR()){
+      $('inappTxt').innerHTML = '⚠️ 현재 브라우저는 실시간 한국어 음성인식을 지원하지 않습니다. <b>Chrome</b>에서 열어 주세요.';
+    }
+  }
+}
+if($('btnOpenChrome')){
+  $('btnOpenChrome').addEventListener('click', function(){
+    var url = buildShareUrl();
+    if(/Android/i.test(navigator.userAgent || '')){
+      var noProto = url.replace(/^https?:\/\//, '');
+      location.href = 'intent://' + noProto + '#Intent;scheme=https;package=com.android.chrome;end';
+    }else{
+      if(navigator.clipboard) navigator.clipboard.writeText(url);
+      toast('링크 복사 완료 — Chrome 주소창에 붙여넣어 주세요');
+    }
+  });
+}
+if($('btnCopyAppUrl')){
+  $('btnCopyAppUrl').addEventListener('click', function(){
+    var url = buildShareUrl();
+    if(navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('전용 링크 복사 완료 — Chrome에 붙여넣으세요'); });
+  });
+}
+
+consumeCfgLink();
   loadCfg();
   netState();
   var live = readJSON(K.live, null);
