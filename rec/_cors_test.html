@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>cors test</title></head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function(){
+  var out = document.getElementById('out');
+  var lines = [];
+  function log(s){ lines.push(s); out.textContent = lines.join('\n'); }
+  try{
+    var fd = new FormData();
+    fd.append('chat_id', '-1001234567890');
+    fd.append('caption', 'cors multipart test 한글 🎙️');
+    fd.append('document', new Blob(['테스트 문서입니다.'], {type:'text/plain;charset=utf-8'}), 'test.txt');
+    var r = await fetch('https://api.telegram.org/bot123456:AAFakeTokenForCorsTest/sendDocument', {method:'POST', body: fd});
+    log('sendDocument status=' + r.status);
+    log('body=' + (await r.text()).slice(0,160));
+  }catch(e){ log('sendDocument THROW ' + e.name + ': ' + e.message); }
+  try{
+    var ps = new URLSearchParams();
+    ps.append('chat_id','-1001234567890');
+    ps.append('text','cors form test 한글 🎙️');
+    var r2 = await fetch('https://api.telegram.org/bot123456:AAFakeTokenForCorsTest/sendMessage', {method:'POST', body: ps});
+    log('sendMessage status=' + r2.status);
+    log('body=' + (await r2.text()).slice(0,160));
+  }catch(e){ log('sendMessage THROW ' + e.name + ': ' + e.message); }
+  document.title = 'DONE';
+})();
+</script>
+</body></html>
