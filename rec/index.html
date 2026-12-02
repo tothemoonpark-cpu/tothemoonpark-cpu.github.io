@@ -279,6 +279,17 @@ function redact(s){
   if(cfg.token) s = s.split(cfg.token).join('•••');
   return s;
 }
+function friendly(e){
+  var m = redact(e && e.message ? e.message : e);
+  if(/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return '네트워크 오류 — 인터넷 연결을 확인하세요';
+  if(/Unauthorized/i.test(m)) return '봇 토큰이 올바르지 않습니다 (Unauthorized)';
+  if(/Not Found/i.test(m)) return '봇 토큰을 찾을 수 없습니다 (Not Found)';
+  if(/chat not found/i.test(m)) return '방 ID(chat_id)를 찾을 수 없습니다 — 봇을 방에 초대했는지 확인하세요';
+  if(/blocked by the user|bot was blocked/i.test(m)) return '봇이 차단되어 있습니다 — 방에서 차단을 해제하세요';
+  if(/Too Many Requests/i.test(m)) return '요청이 너무 많습니다 — 잠시 후 재시도하세요';
+  if(/message is too long/i.test(m)) return '메시지가 너무 깁니다 (4,096자 제한)';
+  return m;
+}
 
 /* ---------- 설정 ---------- */
 function loadCfg(){
@@ -472,7 +483,7 @@ function startMediaRecorder(stream){
         if(opt.audioTg && pendingAudioSession && audioBlob.size <= 20*1024*1024){
           tgDoc(audioBlob, audioName(pendingAudioSession), '🎧 오디오 백업 · ' + liveTitle(pendingAudioSession))
             .then(function(){ toast('오디오도 텔방으로 보냈습니다 🎧'); })
-            .catch(function(e){ toast('오디오 전송 실패: ' + redact(e.message), 3500); });
+            .catch(function(e){ toast('오디오 전송 실패: ' + friendly(e), 3500); });
         }
       }catch(e){}
       pendingAudioSession = null;
@@ -808,7 +819,7 @@ async function sendCurrent(){
     setMode('error');
     S.unsent = true;
     saveLive();
-    setBadge('⚠️ 전송 실패 — ' + redact(e.message) + ' · 아래 [전송 재시도] / [전문 복사] / [.txt 저장]으로 해결하세요.', 'err');
+    setBadge('⚠️ 전송 실패 — ' + friendly(e) + ' · 아래 [전송 재시도] / [전문 복사] / [.txt 저장]으로 해결하세요.', 'err');
     el.btnMain.disabled = false;
   }
 }
@@ -831,7 +842,7 @@ el.btnTest.addEventListener('click', async function(){
     });
     toast('테스트 전송 완료 ✅ 텔방을 확인하세요');
   }catch(e){
-    toast('테스트 실패: ' + redact(e.message), 4000);
+    toast('테스트 실패: ' + friendly(e), 4000);
   }finally{
     el.btnTest.disabled = false;
   }
