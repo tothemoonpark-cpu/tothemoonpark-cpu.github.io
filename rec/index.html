@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>강연 녹음 · 실시간 전사 · 텔방 전송</title>
+<meta name="description" content="한 번의 버튼으로 강연을 녹음하고 한국어 실시간 전사한 뒤 텔레그램 방으로 자동 전송합니다.">
+<meta name="theme-color" content="#0a1017">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="강연 전사">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0a1017; --panel:#111b25; --panel2:#16222e; --line:#22313f;
+  --txt:#e9f0f7; --dim:#8ea3b7; --dim2:#6b8095;
+  --acc:#2f7ff0; --acc2:#1f66cc; --rec:#e2463f; --rec2:#b02a25;
+  --ok:#22c281; --warn:#f0a32f;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--txt);font-size:15px;line-height:1.55;
+  font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  overscroll-behavior:none;
+}
+button{font-family:inherit;font-size:15px;cursor:pointer;border:0;background:none;color:inherit}
+input{font-family:inherit;font-size:16px}
+.hide{display:none !important}
+#app{display:flex;flex-direction:column;height:100dvh;max-width:600px;margin:0 auto;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+
+/* header */
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;border-bottom:1px solid var(--line);background:rgba(10,16,23,.92);backdrop-filter:blur(8px)}
+.hd-l{display:flex;align-items:center;gap:10px;min-width:0}
+.dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 3px rgba(255,255,255,.03)}
+.dot.off{background:#3c4c5c}
+.dot.on{background:var(--ok)}
+.dot.rec{background:var(--rec);animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(226,70,63,.55)}50%{opacity:.75;box-shadow:0 0 0 6px rgba(226,70,63,0)}}
+.hd-t{font-size:15px;font-weight:700;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd-s{font-size:11.5px;color:var(--dim2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gear{width:40px;height:40px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:18px;display:grid;place-items:center}
+.gear:active{background:#1e2c3a}
+
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.title{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px 12px;font-size:15px;outline:none}
+.title::placeholder{color:var(--dim2)}
+.title:focus{border-color:var(--acc)}
+.meter{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px;gap:10px}
+.timer{font-size:34px;font-weight:700;letter-spacing:1px;font-variant-numeric:tabular-nums;line-height:1.05;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.meta{font-size:12.5px;color:var(--dim);text-align:right;white-space:nowrap;padding-bottom:4px}
+.badge{margin-top:10px;font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:6px;min-height:18px}
+.badge.ok{color:var(--ok)} .badge.err{color:var(--warn)} .badge.busy{color:var(--acc)}
+
+.banner{margin-top:10px;background:#1b2434;border:1px solid #2c4160;border-radius:12px;padding:10px 12px}
+.banner-t{font-size:13px;color:#cfe0f3;margin-bottom:8px}
+.banner-b{display:flex;gap:8px}
+.netbar{margin-top:10px;background:#3a2412;border:1px solid #6b4a1f;color:#ffd39a;border-radius:12px;padding:9px 12px;font-size:12.5px}
+
+.console{flex:1;min-height:0;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px;overflow-y:auto;-webkit-overflow-scrolling:touch;position:relative}
+.lines{font-size:15.5px;line-height:1.72;letter-spacing:-.1px;word-break:keep-all;overflow-wrap:anywhere}
+.lines .sg{margin:0 0 7px;display:block}
+.lines .ts{color:var(--dim2);font-size:11.5px;font-variant-numeric:tabular-nums;margin-right:7px;font-family:ui-monospace,Menlo,monospace}
+.interim{margin-top:8px;padding:8px 10px;border:1px dashed #33465a;border-radius:10px;color:#a9c0d6;font-style:italic;font-size:14.5px;min-height:0}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--dim);padding:24px;gap:2px}
+.empty-i{font-size:38px;opacity:.75;margin-bottom:6px}
+.empty p{margin:0;font-size:14px}
+.empty .tiny{font-size:12px;color:var(--dim2);margin-top:8px;line-height:1.6}
+
+.tips{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);flex:0 0 auto;max-height:34vh;overflow:auto}
+.tips summary{padding:11px 14px;font-size:13px;color:var(--dim);cursor:pointer;list-style:none}
+.tips summary::-webkit-details-marker{display:none}
+.tips summary::after{content:'▾';float:right;color:var(--dim2)}
+.tips[open] summary::after{content:'▴'}
+.tips .body{padding:0 14px 14px;font-size:12.5px;color:#b3c4d6;line-height:1.7}
+.tips ol{margin:4px 0 0;padding-left:18px}
+.tips li{margin-bottom:7px}
+.tips b{color:#dfe9f3}
+
+.ft{padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(to top,var(--bg) 62%,rgba(10,16,23,0));display:flex;flex-direction:column;gap:9px;flex:0 0 auto}
+.mic{width:100%;height:70px;border-radius:999px;background:linear-gradient(180deg,#2f7ff0,#1f66cc);color:#fff;font-size:19px;font-weight:800;letter-spacing:-.3px;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 22px rgba(47,127,240,.28);transition:transform .08s,background .2s}
+.mic:active{transform:scale(.985)}
+.mic.rec{background:linear-gradient(180deg,#e2463f,#b02a25);box-shadow:0 8px 22px rgba(226,70,63,.32)}
+.mic[disabled]{opacity:.55;box-shadow:none}
+.mic-ico{font-size:23px}
+.ft-row{display:flex;gap:7px;flex-wrap:wrap}
+.sm{flex:1 1 auto;min-width:0;padding:10px 10px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);font-size:12.8px;color:#cfdcea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm:active{background:#1e2c3a}
+.sm.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.sm.danger{color:#ff9a94;border-color:#4a2b2b}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.sheet{width:100%;max-width:600px;max-height:92dvh;overflow-y:auto;background:#0f1922;border:1px solid var(--line);border-top-left-radius:20px;border-top-right-radius:20px;padding:18px 18px calc(env(safe-area-inset-bottom) + 20px)}
+.sheet h3{margin:0 0 14px;font-size:16px}
+.sheet label{display:block;font-size:12.5px;color:var(--dim);margin:0 0 12px}
+.sheet input[type=password],.sheet input[type=text]{display:block;width:100%;margin-top:6px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px 12px;outline:none}
+.sheet input:focus{border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.chk{display:flex !important;align-items:flex-start;gap:9px;color:#c3d2e1 !important;font-size:13px !important;line-height:1.5}
+.chk input{margin-top:2px;width:18px;height:18px;accent-color:var(--acc);flex:0 0 auto}
+.tiny{font-size:11.5px;color:var(--dim2);line-height:1.6}
+#pingOut{font-size:12px;color:var(--dim)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#e9f0f7;color:#0a1017;font-size:13.5px;font-weight:700;padding:10px 16px;border-radius:999px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:88vw;text-align:center;transition:opacity .25s;opacity:0;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header class="hd">
+    <div class="hd-l">
+      <span id="dot" class="dot off"></span>
+      <div style="min-width:0">
+        <div class="hd-t">강연 녹음 · 실시간 전사</div>
+        <div class="hd-s" id="connLine">텔레그램 미설정</div>
+      </div>
+    </div>
+    <button id="btnSet" class="gear" aria-label="설정">⚙</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <input id="title" class="title" placeholder="강연 제목 (선택 · 비우면 날짜로 저장)" maxlength="80" autocomplete="off">
+      <div class="meter">
+        <div class="timer" id="timer">00:00:00</div>
+        <div class="meta"><span id="charcount">0자</span> · <span id="segn">0문장</span></div>
+      </div>
+      <div class="badge" id="badge">대기 중 · 아래 버튼을 누르면 시작합니다</div>
+    </section>
+
+    <div id="banner" class="banner hide">
+      <div class="banner-t" id="bannerTxt"></div>
+      <div class="banner-b">
+        <button id="btnRecover" class="sm primary">이전 녹음 열기</button>
+        <button id="btnDropQueue" class="sm">삭제</button>
+      </div>
+    </div>
+
+    <div id="netbar" class="netbar hide">⚠️ 인터넷 연결이 끊겼습니다. 실시간 전사와 텔방 전송이 멈출 수 있습니다.</div>
+
+    <section class="console" id="console">
+      <div id="lines" class="lines"></div>
+      <div id="interim" class="interim hide"></div>
+      <div id="empty" class="empty">
+        <div class="empty-i">🎙️</div>
+        <p>아래 <b>녹음 시작</b> 버튼 한 번이면<br>한국어 실시간 전사가 시작됩니다.</p>
+        <p class="tiny">중지하면 전사 전문이 텔레그램 방으로<br>자동 전송됩니다.</p>
+      </div>
+    </section>
+
+    <details class="tips">
+      <summary>솔직한 한계 안내 · 사용 팁</summary>
+      <div class="body">
+        <ol>
+          <li><b>인터넷 필요</b> — Chrome의 음성인식은 구글 서버에서 처리됩니다. 비행기모드·오프라인에서는 전사가 되지 않습니다.</li>
+          <li><b>Android Chrome 권장</b> — 삼성 인터넷·iOS Safari는 Web Speech API 지원이 제한적이라 인식이 안 되거나 끊길 수 있습니다.</li>
+          <li><b>화면을 켜 두세요</b> — 화면 꺼짐 방지(WakeLock)를 켜지만, 배터리 절전이 강하게 걸리면 브라우저가 마이크를 끊을 수 있습니다. 충전기 연결을 권합니다.</li>
+          <li><b>자동 재연결</b> — 침묵이 길면 브라우저가 인식을 스스로 끊습니다. 앱이 0.15초 뒤 다시 켜지만, 그 짧은 순간 0.2~1초의 말이 빠질 수 있습니다.</li>
+          <li><b>정확도</b> — 고유명사·전문용어는 틀릴 수 있습니다. 전문은 <b>.txt 파일</b>로도 함께 저장·전송되니 나중에 다듬어 쓰시면 됩니다.</li>
+          <li><b>텔레그램 한도</b> — 봇 메시지는 1통 4,096자, 파일은 50MB까지. 앱이 3,800자 단위로 나눠 보내고, 전문은 .txt로 첨부합니다.</li>
+          <li><b>보안</b> — 봇 토큰·방 ID는 이 기기 브라우저(localStorage)에만 저장되며 공개 페이지에는 들어 있지 않습니다. 기기를 바꾸면 전용 링크로 한 번만 다시 접속하시면 됩니다.</li>
+          <li><b>90분 강연</b> — 배터리 소모와 발열이 큽니다. 강연 시작 전 <b>테스트 전송</b>으로 연결을 먼저 확인하세요.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <button id="btnInstall" class="sm hide">📱 홈 화면에 추가</button>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <footer class="ft">
+    <button id="btnMain" class="mic"><span class="mic-ico">🎙️</span><span class="mic-lbl" id="mainLbl">녹음 시작</span></button>
+    <div class="ft-row">
+      <button id="btnTest" class="sm">테스트 전송</button>
+      <button id="btnCopy" class="sm">전문 복사</button>
+      <button id="btnTxt" class="sm">.txt 저장</button>
+      <button id="btnAudio" class="sm hide">오디오 저장</button>
+    </div>
+  </footer>
+</div>
+
+<div id="modal" class="modal hide">
+  <div class="sheet">
+    <h3>텔레그램 연결 설정</h3>
+    <label>봇 토큰 (BotFather)
+      <input id="inToken" type="password" placeholder="123456789:AA..." autocomplete="off" spellcheck="false">
+    </label>
+    <label>방 ID (chat_id)
+      <input id="inChat" type="text" placeholder="-1001234567890" inputmode="numeric" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="row">
+      <button id="btnPing" class="sm">연결 테스트 (getMe)</button>
+      <span id="pingOut"></span>
+    </div>
+    <label class="chk"><input type="checkbox" id="optFile" checked> 전사 전문 <b>.txt 파일</b>도 함께 전송 (권장)</label>
+    <label class="chk"><input type="checkbox" id="optSplit"> 3,500자 초과 시 <b>분할 메시지</b>로도 전송</label>
+    <label class="chk"><input type="checkbox" id="optAudioTg"> 중지 후 <b>오디오 파일</b>도 텔레그램 전송 (20MB 이하)</label>
+    <div class="row" style="margin-top:14px">
+      <button id="btnSave" class="sm primary">저장</button>
+      <button id="btnClose" class="sm">닫기</button>
+      <button id="btnWipe" class="sm danger">설정 삭제</button>
+    </div>
+    <p class="tiny">토큰은 이 브라우저(localStorage)에만 저장됩니다. 공개 저장소·서버에는 전송되지 않습니다.</p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- 저장 키 ---------- */
+var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
+var DEFAULTS = {file:true, split:false, audioTg:false};
+
+var $ = function(id){ return document.getElementById(id); };
+var el = {
+  dot:$('dot'), connLine:$('connLine'), title:$('title'), timer:$('timer'), charcount:$('charcount'),
+  segn:$('segn'), badge:$('badge'), banner:$('banner'), bannerTxt:$('bannerTxt'), btnRecover:$('btnRecover'),
+  btnDropQueue:$('btnDropQueue'), netbar:$('netbar'), console:$('console'), lines:$('lines'),
+  interim:$('interim'), empty:$('empty'), btnMain:$('btnMain'), mainLbl:$('mainLbl'), btnTest:$('btnTest'),
+  btnCopy:$('btnCopy'), btnTxt:$('btnTxt'), btnAudio:$('btnAudio'), btnSet:$('btnSet'), modal:$('modal'),
+  inToken:$('inToken'), inChat:$('inChat'), btnPing:$('btnPing'), pingOut:$('pingOut'), optFile:$('optFile'),
+  optSplit:$('optSplit'), optAudioTg:$('optAudioTg'), btnSave:$('btnSave'), btnClose:$('btnClose'),
+  btnWipe:$('btnWipe'), toast:$('toast'), btnInstall:$('btnInstall')
+};
+
+var cfg = {token:'', chat:''};
+var opt = {file:true, split:false, audioTg:false};
+
+var S = null;                 /* 현재 세션 {id,title,startedAt,segs:[{t,text}]} */
+var mode = 'idle';            /* idle | starting | rec | stopping | sending | done | error | recovered */
+var interimTxt = '';
+var rec = null, wantMic = false, restartT = null;
+var media = null, mediaRec = null, chunks = [], audioBlob = null;
+var wakeLock = null, tickT = null;
+var lastFull = '';            /* 재시도용 */
+var pendingAudioSession = null;
+
+/* ---------- 유틸 ---------- */
+function pad(n){ return (n<10?'0':'')+n; }
+function hms(ms){
+  var s = Math.max(0, Math.floor(ms/1000));
+  return pad(Math.floor(s/3600))+':'+pad(Math.floor((s%3600)/60))+':'+pad(s%60);
+}
+function hm(ms){
+  var s = Math.floor(ms/1000);
+  var h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+  if(h>0) return h+'시간 '+m+'분';
+  if(m>0) return m+'분 '+(s%60)+'초';
+  return (s%60)+'초';
+}
+function ymd(d){
+  d = d || new Date();
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+}
+function hmStr(d){
+  d = d || new Date();
+  return pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function toast(msg, ms){
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ el.toast.classList.remove('show'); }, ms || 2300);
+}
+function saveJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function readJSON(k,d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+function redact(s){
+  s = String(s || '');
+  if(cfg.token) s = s.split(cfg.token).join('•••');
+  return s;
+}
+
+/* ---------- 설정 ---------- */
+function loadCfg(){
+  cfg.token = (localStorage.getItem(K.token) || '').trim();
+  cfg.chat  = (localStorage.getItem(K.chat) || '').trim();
+  opt = Object.assign({}, DEFAULTS, readJSON(K.opt, {}));
+  el.inToken.value = cfg.token;
+  el.inChat.value = cfg.chat;
+  el.optFile.checked = !!opt.file;
+  el.optSplit.checked = !!opt.split;
+  el.optAudioTg.checked = !!opt.audioTg;
+  renderConn();
+}
+function renderConn(){
+  var on = !!(cfg.token && cfg.chat);
+  el.dot.className = 'dot ' + (on ? 'on' : 'off');
+  el.connLine.textContent = on ? ('텔방 연결됨 · ' + maskChat(cfg.chat)) : '텔레그램 미설정 · ⚙에서 입력';
+}
+function maskChat(c){
+  c = String(c);
+  if(c.length <= 6) return 'chat '+c;
+  return c.slice(0,3)+'…'+c.slice(-4);
+}
+
+/* ---------- #cfg 링크 파싱 (토큰은 URL로만 받고 저장 후 주소창에서 제거) ---------- */
+function b64urlDecode(str){
+  var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
+  while(s.length % 4) s += '=';
+  var bin = atob(s);
+  var bytes = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+function consumeCfgLink(){
+  var raw = null;
+  var h = location.hash || '';
+  var m = h.match(/[#&]cfg=([^&]+)/);
+  if(m) raw = m[1];
+  if(!raw){
+    var q = new URLSearchParams(location.search);
+    raw = q.get('cfg');
+  }
+  if(!raw) return false;
+  var obj = null;
+  try{ obj = JSON.parse(b64urlDecode(decodeURIComponent(raw))); }catch(e){ obj = null; }
+  if(!obj) { toast('설정 링크를 읽지 못했습니다. ⚙에서 직접 입력하세요.', 3500); }
+  else {
+    var t = obj.t || obj.token || '';
+    var c = obj.c || obj.chat || obj.chat_id || '';
+    if(t) localStorage.setItem(K.token, String(t).trim());
+    if(c) localStorage.setItem(K.chat, String(c).trim());
+    toast('텔레그램 연결 설정을 저장했습니다 ✅');
+  }
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+  return true;
+}
+
+/* ---------- 화면 렌더 ---------- */
+function renderLines(){
+  if(!S || !S.segs.length){ el.lines.innerHTML = ''; el.empty.classList.toggle('hide', !!interimTxt); updateCounts(); return; }
+  var html = '';
+  for(var i=0;i<S.segs.length;i++){
+    html += '<span class="sg" data-i="'+i+'"><span class="ts">'+esc(S.segs[i].t)+'</span>'+esc(S.segs[i].text)+'</span>';
+  }
+  el.lines.innerHTML = html;
+  el.empty.classList.add('hide');
+  updateCounts();
+  autoScroll();
+}
+function renderInterim(){
+  if(interimTxt){
+    el.interim.textContent = interimTxt;
+    el.interim.classList.remove('hide');
+    el.empty.classList.add('hide');
+    autoScroll();
+  }else{
+    el.interim.classList.add('hide');
+    el.interim.textContent = '';
+    if(!S || !S.segs.length) el.empty.classList.remove('hide');
+  }
+  updateCounts();
+}
+function updateCounts(){
+  var n = 0, c = 0;
+  if(S && S.segs){ n = S.segs.length; for(var i=0;i<S.segs.length;i++) c += S.segs[i].text.length; }
+  el.segn.textContent = n + '문장';
+  el.charcount.textContent = (c + interimTxt.length).toLocaleString() + '자';
+}
+function autoScroll(){
+  var box = el.console;
+  if(box.scrollHeight - box.scrollTop - box.clientHeight < 120){
+    box.scrollTop = box.scrollHeight;
+  }
+}
+function setBadge(txt, cls){
+  el.badge.className = 'badge' + (cls ? ' '+cls : '');
+  el.badge.textContent = txt;
+}
+function setMode(m){
+  mode = m;
+  var btn = el.btnMain;
+  if(m === 'rec'){
+    btn.classList.add('rec');
+    el.mainLbl.textContent = '중지 · 텔방 전송';
+    el.dot.className = 'dot rec';
+  }else{
+    btn.classList.remove('rec');
+    el.mainLbl.textContent = (m === 'recovered') ? '새 녹음 시작' : '녹음 시작';
+    el.dot.className = 'dot ' + ((cfg.token && cfg.chat) ? 'on' : 'off');
+  }
+  btn.disabled = (m === 'starting' || m === 'stopping' || m === 'sending');
+  if(m === 'starting') el.mainLbl.textContent = '마이크 준비 중…';
+  if(m === 'stopping') el.mainLbl.textContent = '마무리 중…';
+  if(m === 'sending')  el.mainLbl.textContent = '전송 중…';
+  if(m === 'error')    el.mainLbl.textContent = '🔁 전송 재시도';
+  if(m === 'recovered'){ el.title.value = S ? S.title : ''; }
+}
+
+/* ---------- 세션 ---------- */
+function newSession(){
+  return {
+    id: 'r' + Date.now(),
+    title: (el.title.value || '').trim(),
+    startedAt: Date.now(),
+    segs: [],
+    unsent: true
+  };
+}
+function liveTitle(s){
+  if(s.title) return s.title;
+  var d = new Date(s.startedAt);
+  return ymd(d) + ' ' + hmStr(d) + ' 강연 녹음';
+}
+function buildFull(s){
+  var out = [];
+  for(var i=0;i<s.segs.length;i++) out.push(s.segs[i].t + ' ' + s.segs[i].text);
+  return out.join('\n');
+}
+function saveLive(){
+  if(!S) return;
+  if(mode === 'rec' || mode === 'stopping' || mode === 'idle'){
+    saveJSON(K.live, {id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true, updatedAt:Date.now()});
+  }
+}
+function clearLive(){ try{ localStorage.removeItem(K.live); }catch(e){} }
+function queue(){ return readJSON(K.queue, []); }
+function setQueue(q){ saveJSON(K.queue, q); }
+function renderBanner(){
+  var live = readJSON(K.live, null);
+  var items = [], seen = {};
+  function push(x){
+    if(!x || !x.segs || !x.segs.length) return;
+    if(S && x.id === S.id) return;
+    if(seen[x.id]) return;
+    seen[x.id] = 1; items.push(x);
+  }
+  push(live);
+  queue().forEach(push);
+  if(!items.length){ el.banner.classList.add('hide'); el.banner._items = []; return; }
+  var chars = 0;
+  items.forEach(function(x){ x.segs.forEach(function(g){ chars += (g.text||'').length; }); });
+  el.bannerTxt.textContent = '💾 이전 미전송 녹음 ' + items.length + '건 (' + chars.toLocaleString() + '자) — 아직 텔방으로 보내지 않았습니다.';
+  el.banner.classList.remove('hide');
+  el.banner._items = items;
+}
+
+/* ---------- 오디오 ---------- */
+function pickMime(){
+  var list = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+  if(!window.MediaRecorder) return '';
+  for(var i=0;i<list.length;i++){
+    try{ if(MediaRecorder.isTypeSupported(list[i])) return list[i]; }catch(e){}
+  }
+  return '';
+}
+function startMediaRecorder(stream){
+  if(!window.MediaRecorder) return;
+  try{
+    var mime = pickMime();
+    mediaRec = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    chunks = [];
+    mediaRec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+    mediaRec.onstop = function(){
+      try{
+        audioBlob = new Blob(chunks, {type: (mediaRec.mimeType || 'audio/webm')});
+        if(audioBlob.size > 0){
+          el.btnAudio.classList.remove('hide');
+          el.btnAudio.textContent = '오디오 저장 (' + (audioBlob.size/1048576).toFixed(1) + 'MB)';
+        }
+        if(opt.audioTg && pendingAudioSession && audioBlob.size <= 20*1024*1024){
+          tgDoc(audioBlob, audioName(pendingAudioSession), '🎧 오디오 백업 · ' + liveTitle(pendingAudioSession))
+            .then(function(){ toast('오디오도 텔방으로 보냈습니다 🎧'); })
+            .catch(function(e){ toast('오디오 전송 실패: ' + redact(e.message), 3500); });
+        }
+      }catch(e){}
+      pendingAudioSession = null;
+    };
+    mediaRec.start(1000);
+  }catch(e){ mediaRec = null; }
+}
+function stopMediaRecorder(){
+  try{ if(mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); }catch(e){}
+  try{ if(media && media.getTracks) media.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+  media = null; mediaRec = null;
+}
+function audioName(s){
+  var d = new Date(s.startedAt);
+  var ext = 'webm';
+  try{
+    var t = (audioBlob && audioBlob.type) || '';
+    if(t.indexOf('mp4') >= 0) ext = 'm4a';
+    else if(t.indexOf('ogg') >= 0) ext = 'ogg';
+  }catch(e){}
+  return ymd(d).replace(/-/g,'') + '_강연녹음_' + pad(d.getHours()) + pad(d.getMinutes()) + '.' + ext;
+}
+function txtName(s){
+  var d = new Date(s.startedAt);
+  return ymd(d) + '_강연녹음전사_' + pad(d.getHours()) + pad(d.getMinutes()) + '.txt';
+}
+
+/* ---------- 음성인식 ---------- */
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function buildRecognition(){
+  var r = new SR();
+  r.lang = 'ko-KR';
+  r.continuous = true;
+  r.interimResults = true;
+  r.maxAlternatives = 1;
+  r.onresult = function(e){
+    var out = '';
+    for(var i = e.resultIndex; i < e.results.length; i++){
+      var res = e.results[i];
+      var txt = (res[0] && res[0].transcript ? res[0].transcript : '').trim();
+      if(res.isFinal){
+        if(txt) addFinal(txt);
+        interimTxt = '';
+      }else if(txt){
+        out += txt + ' ';
+      }
+    }
+    if(out) interimTxt = out.trim();
+    renderInterim();
+  };
+  r.onerror = function(e){
+    var err = e.error || '';
+    if(err === 'not-allowed' || err === 'service-not-allowed'){
+      wantMic = false;
+      setBadge('⚠️ 마이크 권한이 거부되었습니다. Chrome 설정에서 마이크를 허용해 주세요.', 'err');
+      finishStop(false);
+      return;
+    }
+    if(err === 'audio-capture'){
+      setBadge('⚠️ 마이크를 찾지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인하세요.', 'err');
+    }
+    /* no-speech / network / aborted → onend에서 자동 재시작 */
+  };
+  r.onend = function(){
+    if(!wantMic) return;
+    clearTimeout(restartT);
+    restartT = setTimeout(function(){
+      if(!wantMic) return;
+      try{ r.start(); }catch(e){ /* 이미 시작됨 */ }
+    }, 150);
+  };
+  return r;
+}
+function addFinal(text){
+  if(!S) S = newSession();
+  var t = '[' + hms(Date.now() - S.startedAt) + ']';
+  S.segs.push({t:t, text:text});
+  var span = document.createElement('span');
+  span.className = 'sg';
+  span.innerHTML = '<span class="ts">' + esc(t) + '</span>' + esc(text);
+  el.lines.appendChild(span);
+  el.empty.classList.add('hide');
+  updateCounts();
+  autoScroll();
+  saveLive();
+}
+
+/* ---------- 타이머 / 웨이크락 ---------- */
+function startTimer(){
+  stopTimer();
+  tickT = setInterval(function(){
+    if(!S) return;
+    el.timer.textContent = hms(Date.now() - S.startedAt);
+  }, 500);
+}
+function stopTimer(){ if(tickT){ clearInterval(tickT); tickT = null; } }
+
+async function lockScreen(){
+  try{
+    if('wakeLock' in navigator && navigator.wakeLock && navigator.wakeLock.request){
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', function(){ wakeLock = null; });
+    }
+  }catch(e){ /* 미지원/거부 */ }
+}
+function unlockScreen(){ try{ if(wakeLock) wakeLock.release(); }catch(e){} wakeLock = null; }
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState === 'visible' && mode === 'rec' && !wakeLock) lockScreen();
+});
+
+/* ---------- 시작 ---------- */
+async function startRecording(){
+  if(mode === 'rec' || mode === 'starting' || mode === 'stopping') return;
+  if(!SR){
+    setBadge('⚠️ 이 브라우저는 실시간 음성인식을 지원하지 않습니다. Android Chrome으로 열어 주세요.', 'err');
+    toast('Android Chrome에서 열어 주세요');
+    return;
+  }
+  var keepRecovered = null;
+  if(mode === 'recovered' && S && S.segs.length){
+    keepRecovered = {id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true, updatedAt:Date.now()};
+  }
+  setMode('starting');
+  setBadge('마이크 권한을 확인하는 중…', 'busy');
+
+  try{
+    media = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:true, channelCount:1 }
+    });
+  }catch(e){
+    setMode('idle');
+    setBadge('⚠️ 마이크 권한이 필요합니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
+    toast('마이크 권한을 허용해 주세요');
+    return;
+  }
+
+  if(keepRecovered){
+    var q = queue(); q.unshift(keepRecovered); setQueue(q);
+  }else if(S && S.segs && S.segs.length && S.unsent !== false){
+    /* 전송 실패 등으로 남은 녹음을 잃지 않도록 큐로 옮겨 둔다 */
+    var q2 = queue();
+    q2.unshift({id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true});
+    setQueue(q2);
+  }
+  S = newSession();
+  interimTxt = '';
+  lastFull = '';
+  if(el.ftRowSend) el.ftRowSend.classList.add('hide');
+  el.lines.innerHTML = '';
+  el.interim.classList.add('hide');
+  el.timer.textContent = '00:00:00';
+  el.empty.classList.add('hide');
+  updateCounts();
+  audioBlob = null; el.btnAudio.classList.add('hide');
+
+  startMediaRecorder(media);
+  lockScreen();
+  startTimer();
+
+  wantMic = true;
+  rec = buildRecognition();
+  try{ rec.start(); }catch(e){
+    setTimeout(function(){ try{ if(wantMic) rec.start(); }catch(e2){} }, 250);
+  }
+  setMode('rec');
+  setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+  saveLive();
+}
+
+/* ---------- 중지 ---------- */
+function stopRecording(){
+  if(mode !== 'rec') return;
+  wantMic = false;
+  clearTimeout(restartT);
+  try{ if(rec) rec.abort(); }catch(e){}
+  finishStop(true);
+}
+
+function finishStop(shouldSend){
+  if(mode === 'stopping' || mode === 'sending') return;
+  setMode('stopping');
+  stopTimer();
+  unlockScreen();
+  pendingAudioSession = (opt.audioTg && S && S.segs.length) ? S : null;
+  stopMediaRecorder();
+  if(interimTxt && S){
+    addFinal(interimTxt.replace(/\s+$/,''));
+    interimTxt = '';
+    renderInterim();
+  }
+  saveLive();
+  renderBanner();
+  el.timer.textContent = hms(Date.now() - (S ? S.startedAt : Date.now()));
+
+  if(!shouldSend){ setMode('idle'); return; }
+
+  if(!S || !S.segs.length){
+    setMode('idle');
+    setBadge('전사된 문장이 없습니다. 마이크 권한과 인터넷 연결을 확인하세요.', 'err');
+    return;
+  }
+  sendCurrent();
+}
+
+/* ---------- 텔레그램 전송 ---------- */
+function header(s, full){
+  var d1 = new Date(s.startedAt);
+  var d2 = new Date();
+  var lines = [];
+  lines.push('🎙️ 강연 녹음 전사');
+  lines.push('📌 ' + liveTitle(s));
+  lines.push('🗓 ' + ymd(d1) + ' ' + hmStr(d1) + ' ~ ' + hmStr(d2) + ' (' + hm(Math.max(1000, Date.now()-s.startedAt)) + ')');
+  lines.push('✍️ ' + full.length.toLocaleString() + '자 · ' + s.segs.length + '문장');
+  return lines.join('\n');
+}
+
+function checkCfg(){
+  if(!cfg.token || !cfg.chat) throw new Error('텔레그램 설정이 없습니다. ⚙에서 봇 토큰·방 ID를 입력하거나 전용 링크로 한 번 접속해 주세요.');
+}
+
+async function tgSend(method, payload){
+  checkCfg();
+  var body = Object.assign({chat_id: cfg.chat, disable_web_page_preview: true}, payload);
+  var r, j = null;
+  r = await fetch('https://api.telegram.org/bot' + cfg.token + '/' + method, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+  try{ j = await r.json(); }catch(e){}
+  if(!r.ok || !j || j.ok === false){
+    throw new Error(redact((j && j.description) || ('HTTP ' + r.status)));
+  }
+  return j;
+}
+
+async function tgDoc(blob, filename, caption){
+  checkCfg();
+  var fd = new FormData();
+  fd.append('chat_id', cfg.chat);
+  if(caption) fd.append('caption', caption);
+  fd.append('document', blob, filename);
+  var r = await fetch('https://api.telegram.org/bot' + cfg.token + '/sendDocument', { method:'POST', body: fd });
+  var j = null;
+  try{ j = await r.json(); }catch(e){}
+  if(!r.ok || !j || j.ok === false) throw new Error(redact((j && j.description) || ('HTTP ' + r.status)));
+  return j;
+}
+
+function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+async function sendSession(s, progress){
+  checkCfg();
+  var full = buildFull(s);
+  if(!full.trim()) throw new Error('전사된 내용이 없습니다.');
+  var head = header(s, full);
+  var hasFile = !!opt.file;
+  var split = [];
+  var splitOn = opt.split || !hasFile;   /* 파일을 끄면 긴 글은 무조건 분할해야 본문이 보존됨 */
+  if(splitOn && full.length > 3500){
+    for(var i=0;i<full.length;i+=3800) split.push(full.slice(i, i+3800));
+  }
+  var total = 1 + (hasFile ? 1 : 0) + split.length;
+  var step = 0;
+  var P = function(msg){ step++; if(progress) progress(step, total, msg); };
+
+  if(head.length + 2 + full.length <= 3500){
+    P('본문 전송');
+    await tgSend('sendMessage', {text: head + '\n\n' + full});
+  }else{
+    P('요약 전송');
+    var cut = full.slice(0, 600);
+    var nl = cut.lastIndexOf('\n');
+    if(nl > 200) cut = cut.slice(0, nl);
+    await tgSend('sendMessage', {
+      text: head + '\n\n' + cut + '\n…(이하 생략)\n\n📎 전체 전문 ' + full.length.toLocaleString() + '자는 아래 .txt 파일로 첨부했습니다.' +
+            (split.length ? '\n(분할 메시지 ' + split.length + '통도 이어서 전송합니다)' : '')
+    });
+  }
+  await sleep(350);
+
+  if(hasFile){
+    P('.txt 파일 전송');
+    var blob = new Blob([full], {type:'text/plain;charset=utf-8'});
+    await tgDoc(blob, txtName(s), '📄 ' + liveTitle(s) + ' · ' + full.length.toLocaleString() + '자');
+    await sleep(350);
+  }
+
+  for(var k=0;k<split.length;k++){
+    P('분할 ' + (k+1) + '/' + split.length);
+    await tgSend('sendMessage', {
+      text: '[' + (k+1) + '/' + split.length + '] ' + liveTitle(s) + '\n\n' + split[k]
+    });
+    await sleep(400);
+  }
+
+  return {chars: full.length, messages: total};
+}
+
+async function sendCurrent(){
+  if(!S || !S.segs.length) return;
+  if(mode === 'sending' || mode === 'stopping') return;
+  if(el.ftRowSend) el.ftRowSend.classList.add('hide');
+  var s = S;
+  lastFull = buildFull(s);
+  setMode('sending');
+  var started = new Date();
+  setBadge('전송 중…', 'busy');
+  try{
+    var res = await sendSession(s, function(step, total, what){
+      setBadge('전송 중… ' + step + '/' + total + ' (' + what + ')', 'busy');
+    });
+    setMode('done');
+    clearLive();
+    S.unsent = false;
+    setBadge('✅ 텔방 전송 완료 ' + pad(started.getHours()) + ':' + pad(started.getMinutes()) + ':' + pad(started.getSeconds()) +
+             ' · ' + res.chars.toLocaleString() + '자 / ' + res.messages + '건', 'ok');
+    toast('텔레그램 전송 완료 ✅');
+    renderBanner();
+    if(el.ftRowSend) el.ftRowSend.classList.add('hide');
+    el.title.value = '';
+  }catch(e){
+    setMode('error');
+    S.unsent = true;
+    saveLive();
+    setBadge('⚠️ 전송 실패 — ' + redact(e.message) + ' · 아래 [전송 재시도] / [전문 복사] / [.txt 저장]으로 해결하세요.', 'err');
+    el.btnMain.disabled = false;
+  }
+}
+
+/* ---------- 버튼 ---------- */
+el.btnMain.addEventListener('click', function(){
+  if(mode === 'rec') stopRecording();
+  else if(mode === 'error' && S && S.segs.length) sendCurrent();
+  else startRecording();
+});
+
+el.btnTest.addEventListener('click', async function(){
+  try{
+    checkCfg();
+    el.btnTest.disabled = true;
+    var now = new Date();
+    await tgSend('sendMessage', {
+      text: '🔔 테스트 전송 — 강연 전사 앱 연결 확인\n' + ymd(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds()) +
+            '\n이 메시지가 보이면 녹음·전사·자동 전송이 정상 동작합니다.'
+    });
+    toast('테스트 전송 완료 ✅ 텔방을 확인하세요');
+  }catch(e){
+    toast('테스트 실패: ' + redact(e.message), 4000);
+  }finally{
+    el.btnTest.disabled = false;
+  }
+});
+
+el.btnCopy.addEventListener('click', async function(){
+  var txt = (S ? buildFull(S) : '') + (interimTxt ? '\n' + interimTxt : '');
+  if(!txt.trim()){ toast('복사할 전사 내용이 없습니다'); return; }
+  try{
+    await navigator.clipboard.writeText(txt);
+    toast('전문을 복사했습니다 (' + txt.length.toLocaleString() + '자)');
+  }catch(e){
+    var ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast('전문을 복사했습니다'); }catch(e2){ toast('복사 실패 — .txt 저장을 이용하세요'); }
+    document.body.removeChild(ta);
+  }
+});
+
+el.btnTxt.addEventListener('click', function(){
+  var s = S || {startedAt:Date.now(), segs:[]};
+  var txt = buildFull(s) + (interimTxt ? '\n' + interimTxt : '');
+  if(!txt.trim()){ toast('저장할 전사 내용이 없습니다'); return; }
+  download(new Blob([txt], {type:'text/plain;charset=utf-8'}), txtName(s));
+  toast('.txt 파일을 저장했습니다');
+});
+
+el.btnAudio.addEventListener('click', function(){
+  if(!audioBlob){ toast('저장할 오디오가 없습니다'); return; }
+  var s = S || {startedAt:Date.now()};
+  download(audioBlob, audioName(s));
+  toast('오디오 파일을 저장했습니다');
+});
+
+function download(blob, name){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+}
+
+/* ---------- 복구 배너 ---------- */
+el.btnRecover.addEventListener('click', function(){
+  var items = el.banner._items || [];
+  if(!items.length) return;
+  var it = items[0];
+  if(S && S.segs && S.segs.length && mode !== 'idle' && mode !== 'done'){
+    var q = queue(); q.unshift({id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true}); setQueue(q);
+  }
+  S = {id: it.id || ('r'+Date.now()), title: it.title || '', startedAt: it.startedAt || Date.now(), segs: it.segs || []};
+  saveJSON(K.live, S);
+  var merged = [];
+  var onTxt = false;
+  queue().forEach(function(x){ if(x.id === S.id){ onTxt = true; } else merged.push(x); });
+  if(onTxt) setQueue(merged);
+  el.title.value = S.title || '';
+  el.lines.innerHTML = '';
+  renderLines();
+  var last = S.segs.length ? S.segs[S.segs.length-1].t.replace(/[\[\]]/g,'') : '00:00:00';
+  el.timer.textContent = last;
+  setMode('recovered');
+  setBadge('💾 이전 녹음 ' + S.segs.length + '문장 / ' + buildFull(S).length.toLocaleString() + '자 — [녹음 시작]을 누르면 새 녹음, [아래 전송]으로 텔방 전송', 'busy');
+  renderBanner();
+  toast('이전 녹음을 불러왔습니다');
+  ensureSendButton();
+});
+
+el.btnDropQueue.addEventListener('click', function(){
+  var items = el.banner._items || [];
+  if(!items.length) return;
+  var ids = {};
+  items.forEach(function(x){ ids[x.id] = 1; });
+  setQueue(queue().filter(function(x){ return !x || !ids[x.id]; }));
+  var live = readJSON(K.live, null);
+  if(live && ids[live.id]) clearLive();
+  if(S && ids[S.id]){
+    S = null; el.lines.innerHTML = ''; el.timer.textContent = '00:00:00';
+    el.interim.classList.add('hide'); el.empty.classList.remove('hide');
+    setMode('idle'); setBadge('대기 중'); updateCounts();
+  }
+  renderBanner();
+  toast('이전 녹음을 삭제했습니다');
+});
+
+function ensureSendButton(){
+  if(!el.ftRowSend){
+    var b = document.createElement('button');
+    b.className = 'sm primary';
+    b.id = 'btnSendNow';
+    b.textContent = '📨 지금 텔방으로 전송';
+    b.style.flexBasis = '100%';
+    b.addEventListener('click', function(){
+      if(!S || !S.segs.length){ toast('보낼 전사가 없습니다'); return; }
+      if(S.unsent === false) return;
+      sendCurrent();
+    });
+    el.ftRowSend = b;
+    document.querySelector('.ft-row').insertBefore(b, document.querySelector('.ft-row').firstChild);
+  }
+  el.ftRowSend.classList.toggle('hide', !(S && S.segs.length && (mode === 'recovered' || mode === 'idle' || mode === 'error')));
+}
+
+/* ---------- 설정 모달 ---------- */
+el.btnSet.addEventListener('click', function(){
+  el.inToken.value = cfg.token; el.inChat.value = cfg.chat;
+  el.optFile.checked = !!opt.file; el.optSplit.checked = !!opt.split; el.optAudioTg.checked = !!opt.audioTg;
+  el.pingOut.textContent = '';
+  el.modal.classList.remove('hide');
+});
+el.btnClose.addEventListener('click', function(){ el.modal.classList.add('hide'); });
+el.modal.addEventListener('click', function(e){ if(e.target === el.modal) el.modal.classList.add('hide'); });
+
+el.btnSave.addEventListener('click', function(){
+  var t = el.inToken.value.trim(), c = el.inChat.value.trim();
+  if(t) localStorage.setItem(K.token, t); else localStorage.removeItem(K.token);
+  if(c) localStorage.setItem(K.chat, c); else localStorage.removeItem(K.chat);
+  opt = {file: el.optFile.checked, split: el.optSplit.checked, audioTg: el.optAudioTg.checked};
+  saveJSON(K.opt, opt);
+  loadCfg();
+  el.modal.classList.add('hide');
+  toast((t && c) ? '설정을 저장했습니다 ✅' : '설정을 저장했습니다 (일부 비어 있음)');
+});
+
+el.btnWipe.addEventListener('click', function(){
+  localStorage.removeItem(K.token); localStorage.removeItem(K.chat);
+  el.inToken.value = ''; el.inChat.value = '';
+  loadCfg();
+  el.pingOut.textContent = '삭제됨';
+  toast('텔레그램 설정을 삭제했습니다');
+});
+
+el.btnPing.addEventListener('click', async function(){
+  var t = el.inToken.value.trim();
+  el.pingOut.textContent = '확인 중…';
+  if(!t){ el.pingOut.textContent = '토큰을 입력하세요'; return; }
+  try{
+    var r = await fetch('https://api.telegram.org/bot' + t + '/getMe');
+    var j = await r.json();
+    if(j && j.ok){ el.pingOut.textContent = '✅ ' + (j.result.first_name || '') + ' (@' + (j.result.username || '') + ')'; }
+    else el.pingOut.textContent = '⚠️ ' + ((j && j.description) || '실패');
+  }catch(e){
+    el.pingOut.textContent = '⚠️ ' + (e.message || '네트워크 오류');
+  }
+});
+
+/* ---------- PWA ---------- */
+var deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault(); deferredPrompt = e; el.btnInstall.classList.remove('hide');
+});
+el.btnInstall.addEventListener('click', async function(){
+  if(!deferredPrompt){ toast('Chrome 메뉴 ⋮ → "홈 화면에 추가"를 눌러 주세요'); return; }
+  deferredPrompt.prompt();
+  try{ await deferredPrompt.userChoice; }catch(e){}
+  deferredPrompt = null; el.btnInstall.classList.add('hide');
+});
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(function(){});
+  });
+}
+
+/* ---------- 네트워크 표시 ---------- */
+function netState(){ el.netbar.classList.toggle('hide', navigator.onLine !== false); }
+window.addEventListener('online', netState);
+window.addEventListener('offline', netState);
+
+/* ---------- 종료 전 저장 ---------- */
+window.addEventListener('pagehide', function(){ saveLive(); });
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') saveLive(); });
+
+/* ---------- 부트 ---------- */
+function boot(){
+  consumeCfgLink();
+  loadCfg();
+  netState();
+  var live = readJSON(K.live, null);
+  if(live && live.segs && live.segs.length && live.unsent !== false){
+    /* 저장된 미전송본은 배너로만 알리고, 사용자가 열 때 불러옵니다 */
+  }
+  setMode('idle');
+  setBadge('대기 중 · 아래 버튼을 누르면 시작합니다');
+  renderBanner();
+  ensureSendButton();
+  if(!SR){
+    setBadge('⚠️ 이 브라우저는 실시간 음성인식(Web Speech API)을 지원하지 않습니다. Android Chrome으로 열어 주세요.', 'err');
+  }
+  el.timer.textContent = '00:00:00';
+  updateCounts();
+}
+boot();
+
+/* ---------- 자가검증용 (읽기 전용 + 모의 주입) ---------- */
+window.__rec = {
+  version: '1.0.0',
+  state: function(){
+    return {
+      mode: mode, segs: S ? S.segs.length : 0, chars: S ? buildFull(S).length : 0,
+      interim: interimTxt, hasCfg: !!(cfg.token && cfg.chat), opt: Object.assign({}, opt),
+      audioBytes: audioBlob ? audioBlob.size : 0, srSupported: !!SR, hash: location.hash
+    };
+  },
+  session: function(){ return S ? JSON.parse(JSON.stringify(S)) : null; },
+  inject: function(text, opts){
+    /* 모의 전사 주입 — 실제 마이크 없이 UI/전송 경로를 검증할 때만 사용 */
+    if(!S) { S = {id:'r'+Date.now(), title:(el.title.value||''), startedAt: (opts && opts.startedAt) || Date.now(), segs:[]}; }
+    addFinal(text);
+    return {segs:S.segs.length, chars:buildFull(S).length};
+  },
+  injectMany: function(n, len){
+    var arr = [];
+    for(var i=1;i<=n;i++){
+      arr.push('모의 전사 ' + i + '번째 문장입니다. ' + new Array(Math.max(1,(len||40)/10|0)).join('강연 내용 확인. ') + ' 끝.');
+    }
+    for(var j=0;j<arr.length;j++){ addFinal(arr[j]); }
+    return {segs:S.segs.length, chars:buildFull(S).length};
+  },
+  send: function(){ sendCurrent(); },
+  full: function(){ return S ? buildFull(S) : ''; }
+};
+})();
+</script>
+</body>
+</html>
