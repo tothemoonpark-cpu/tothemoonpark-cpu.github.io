@@ -777,7 +777,7 @@ async function sendSession(s, progress){
 
 async function sendCurrent(){
   if(!S || !S.segs.length) return;
-  if(mode === 'sending' || mode === 'stopping') return;
+  if(mode === 'sending') return;
   if(el.ftRowSend) el.ftRowSend.classList.add('hide');
   var s = S;
   lastFull = buildFull(s);
