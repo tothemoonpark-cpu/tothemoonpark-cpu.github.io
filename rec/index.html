@@ -500,9 +500,11 @@ function txtName(s){
 }
 
 /* ---------- 음성인식 ---------- */
-var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function getSR(){ return window.SpeechRecognition || window.webkitSpeechRecognition; }
+var gUMok = false;
 
 function buildRecognition(){
+  var SR = getSR();
   var r = new SR();
   r.lang = 'ko-KR';
   r.continuous = true;
@@ -527,7 +529,9 @@ function buildRecognition(){
     var err = e.error || '';
     if(err === 'not-allowed' || err === 'service-not-allowed'){
       wantMic = false;
-      setBadge('⚠️ 마이크 권한이 거부되었습니다. Chrome 설정에서 마이크를 허용해 주세요.', 'err');
+      setBadge(gUMok
+        ? '⚠️ 음성인식 서비스가 거부되었습니다. Chrome을 최신으로 업데이트하고 인터넷 연결을 확인하세요.'
+        : '⚠️ 마이크 권한이 거부되었습니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
       finishStop(false);
       return;
     }
@@ -586,7 +590,7 @@ document.addEventListener('visibilitychange', function(){
 /* ---------- 시작 ---------- */
 async function startRecording(){
   if(mode === 'rec' || mode === 'starting' || mode === 'stopping') return;
-  if(!SR){
+  if(!getSR()){
     setBadge('⚠️ 이 브라우저는 실시간 음성인식을 지원하지 않습니다. Android Chrome으로 열어 주세요.', 'err');
     toast('Android Chrome에서 열어 주세요');
     return;
@@ -608,6 +612,7 @@ async function startRecording(){
     toast('마이크 권한을 허용해 주세요');
     return;
   }
+  gUMok = true;
 
   if(keepRecovered){
     var q = queue(); q.unshift(keepRecovered); setQueue(q);
@@ -1005,7 +1010,7 @@ function boot(){
   setBadge('대기 중 · 아래 버튼을 누르면 시작합니다');
   renderBanner();
   ensureSendButton();
-  if(!SR){
+  if(!getSR()){
     setBadge('⚠️ 이 브라우저는 실시간 음성인식(Web Speech API)을 지원하지 않습니다. Android Chrome으로 열어 주세요.', 'err');
   }
   el.timer.textContent = '00:00:00';
@@ -1020,7 +1025,7 @@ window.__rec = {
     return {
       mode: mode, segs: S ? S.segs.length : 0, chars: S ? buildFull(S).length : 0,
       interim: interimTxt, hasCfg: !!(cfg.token && cfg.chat), opt: Object.assign({}, opt),
-      audioBytes: audioBlob ? audioBlob.size : 0, srSupported: !!SR, hash: location.hash
+      audioBytes: audioBlob ? audioBlob.size : 0, srSupported: !!getSR(), hash: location.hash
     };
   },
   session: function(){ return S ? JSON.parse(JSON.stringify(S)) : null; },
