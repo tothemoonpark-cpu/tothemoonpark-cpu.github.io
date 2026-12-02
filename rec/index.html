@@ -702,10 +702,16 @@ function checkCfg(){
 async function tgSend(method, payload){
   checkCfg();
   var body = Object.assign({chat_id: cfg.chat, disable_web_page_preview: true}, payload);
-  var r, j = null;
-  r = await fetch('https://api.telegram.org/bot' + cfg.token + '/' + method, {
-    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+  /* 텔레그램 API는 JSON 헤더 POST의 CORS 프리플라이트(OPTIONS)를 501로 거절한다.
+     브라우저에서 보내려면 헤더 없는 단순 요청(form-urlencoded)이어야 한다. */
+  var fd = new URLSearchParams();
+  Object.keys(body).forEach(function(k){
+    var v = body[k];
+    if(v === undefined || v === null) return;
+    fd.append(k, typeof v === 'boolean' ? String(v) : v);
   });
+  var r, j = null;
+  r = await fetch('https://api.telegram.org/bot' + cfg.token + '/' + method, { method:'POST', body: fd });
   try{ j = await r.json(); }catch(e){}
   if(!r.ok || !j || j.ok === false){
     throw new Error(redact((j && j.description) || ('HTTP ' + r.status)));
