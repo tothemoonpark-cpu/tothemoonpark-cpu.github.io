@@ -458,12 +458,13 @@ function startMediaRecorder(stream){
   if(!window.MediaRecorder) return;
   try{
     var mime = pickMime();
-    mediaRec = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    var mr = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
+    mediaRec = mr;
     chunks = [];
-    mediaRec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
-    mediaRec.onstop = function(){
+    mr.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = function(){
       try{
-        audioBlob = new Blob(chunks, {type: (mediaRec.mimeType || 'audio/webm')});
+        audioBlob = new Blob(chunks, {type: (mr.mimeType || 'audio/webm')});
         if(audioBlob.size > 0){
           el.btnAudio.classList.remove('hide');
           el.btnAudio.textContent = '오디오 저장 (' + (audioBlob.size/1048576).toFixed(1) + 'MB)';
