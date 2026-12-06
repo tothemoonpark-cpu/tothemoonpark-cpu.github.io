@@ -237,7 +237,7 @@
       </div>
 
       <div class="now-info">
-        <div class="track-num" id="now-num">TRACK 1 / 8</div>
+        <div class="track-num" id="now-num">TRACK 1 / 10</div>
         <div class="track-title" id="now-title">사랑하게 될 거야</div>
         <div class="track-artist" id="now-artist">한로로 (HANRORO)</div>
       </div>
@@ -314,6 +314,18 @@
         artist: "Lady Gaga, Bruno Mars",
         videoId: "RVDCeVG90Rg",
         fallbackId: "kPa7bsKwL-c"
+      },
+      {
+        title: "스물다섯, 스물하나 (불후의 명곡)",
+        artist: "윤하 (YOUNHA)",
+        videoId: "XTsdPeUKlZg",
+        fallbackId: "OSx00LWGdck"
+      },
+      {
+        title: "모르시나요",
+        artist: "다비치 (DAVICHI)",
+        videoId: "89fRvRPawGM",
+        fallbackId: "h5lJRqZXCCE"
       }
     ];
 
@@ -373,7 +385,7 @@
         navigator.mediaSession.metadata = new MediaMetadata({
           title: t.title,
           artist: t.artist,
-          album: "대표님 전용 4곡 무한반복"
+          album: "대표님 전용 플레이리스트"
         });
         navigator.mediaSession.setActionHandler("play", () => player && player.playVideo());
         navigator.mediaSession.setActionHandler("pause", () => player && player.pauseVideo());
