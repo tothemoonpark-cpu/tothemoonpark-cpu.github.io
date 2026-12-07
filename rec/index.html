@@ -39,6 +39,7 @@ input{font-family:inherit;font-size:16px}
 .dot.off{background:#3c4c5c}
 .dot.on{background:var(--ok)}
 .dot.rec{background:var(--rec);animation:pulse 1.4s infinite}
+.dot.paused{background:var(--warn)}
 @keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(226,70,63,.55)}50%{opacity:.75;box-shadow:0 0 0 6px rgba(226,70,63,0)}}
 .hd-t{font-size:15px;font-weight:700;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-s{font-size:11.5px;color:var(--dim2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -88,6 +89,11 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
 .mic.rec{background:linear-gradient(180deg,#e2463f,#b02a25);box-shadow:0 8px 22px rgba(226,70,63,.32)}
 .mic[disabled]{opacity:.55;box-shadow:none}
 .mic-ico{font-size:23px}
+.ft-main-wrap{display:flex;gap:8px;align-items:stretch}
+.ft-main-wrap .mic{flex:1 1 auto;min-width:0}
+.mic-pause{flex:0 0 auto;min-width:118px;padding:0 16px;height:70px;border-radius:999px;background:linear-gradient(180deg,#2a3a4d,#1b2836);border:1px solid #3c5066;color:#e9f0f7;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .08s,background .2s}
+.mic-pause:active{transform:scale(.98)}
+.mic-pause.paused{background:linear-gradient(180deg,#f0a32f,#c77c14);border-color:#f0a32f;color:#0a1017;box-shadow:0 8px 22px rgba(240,163,47,.28)}
 .ft-row{display:flex;gap:7px;flex-wrap:wrap}
 .sm{flex:1 1 auto;min-width:0;padding:10px 10px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);font-size:12.8px;color:#cfdcea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sm:active{background:#1e2c3a}
@@ -183,7 +189,10 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
   </main>
 
   <footer class="ft">
-    <button id="btnMain" class="mic"><span class="mic-ico">🎙️</span><span class="mic-lbl" id="mainLbl">녹음 시작</span></button>
+    <div class="ft-main-wrap">
+      <button id="btnMain" class="mic"><span class="mic-ico">🎙️</span><span class="mic-lbl" id="mainLbl">녹음 시작</span></button>
+      <button id="btnPause" class="mic-pause hide"><span id="pauseLbl">⏸️ 일시정지</span></button>
+    </div>
     <div class="ft-row">
       <button id="btnTest" class="sm">테스트 전송</button>
       <button id="btnCopy" class="sm">전문 복사</button>
@@ -233,7 +242,7 @@ var el = {
   dot:$('dot'), connLine:$('connLine'), title:$('title'), timer:$('timer'), charcount:$('charcount'),
   segn:$('segn'), badge:$('badge'), banner:$('banner'), bannerTxt:$('bannerTxt'), btnRecover:$('btnRecover'),
   btnDropQueue:$('btnDropQueue'), netbar:$('netbar'), console:$('console'), lines:$('lines'),
-  interim:$('interim'), empty:$('empty'), btnMain:$('btnMain'), mainLbl:$('mainLbl'), btnTest:$('btnTest'),
+  interim:$('interim'), empty:$('empty'), btnMain:$('btnMain'), mainLbl:$('mainLbl'), btnPause:$('btnPause'), pauseLbl:$('pauseLbl'), btnTest:$('btnTest'),
   btnCopy:$('btnCopy'), btnTxt:$('btnTxt'), btnAudio:$('btnAudio'), btnSet:$('btnSet'), modal:$('modal'),
   inToken:$('inToken'), inChat:$('inChat'), btnPing:$('btnPing'), pingOut:$('pingOut'), optFile:$('optFile'),
   optSplit:$('optSplit'), optAudioTg:$('optAudioTg'), btnSave:$('btnSave'), btnClose:$('btnClose'),
@@ -244,11 +253,12 @@ var cfg = {token:'', chat:''};
 var opt = {file:true, split:false, audioTg:false};
 
 var S = null;                 /* 현재 세션 {id,title,startedAt,segs:[{t,text}]} */
-var mode = 'idle';            /* idle | starting | rec | stopping | sending | done | error | recovered */
+var mode = 'idle';            /* idle | starting | rec | paused | stopping | sending | done | error | recovered */
 var interimTxt = '';
 var rec = null, wantMic = false, restartT = null;
 var media = null, mediaRec = null, chunks = [], audioBlob = null;
 var wakeLock = null, tickT = null;
+var pauseTotalMs = 0, pausedAt = 0;
 var lastFull = '';            /* 재시도용 */
 var pendingAudioSession = null;
 
@@ -403,10 +413,21 @@ function setMode(m){
     btn.classList.add('rec');
     el.mainLbl.textContent = '중지 · 텔방 전송';
     el.dot.className = 'dot rec';
+    el.btnPause.classList.remove('hide', 'paused');
+    el.pauseLbl.textContent = '⏸️ 일시정지';
+  }else if(m === 'paused'){
+    btn.classList.add('rec');
+    el.mainLbl.textContent = '중지 · 텔방 전송';
+    el.dot.className = 'dot paused';
+    el.btnPause.classList.remove('hide');
+    el.btnPause.classList.add('paused');
+    el.pauseLbl.textContent = '▶️ 재개';
   }else{
     btn.classList.remove('rec');
     el.mainLbl.textContent = (m === 'recovered') ? '새 녹음 시작' : '녹음 시작';
     el.dot.className = 'dot ' + ((cfg.token && cfg.chat) ? 'on' : 'off');
+    el.btnPause.classList.add('hide');
+    el.btnPause.classList.remove('paused');
   }
   btn.disabled = (m === 'starting' || m === 'stopping' || m === 'sending');
   if(m === 'starting') el.mainLbl.textContent = '마이크 준비 중…';
@@ -433,12 +454,12 @@ function liveTitle(s){
 }
 function buildFull(s){
   var out = [];
-  for(var i=0;i<s.segs.length;i++) out.push(s.segs[i].t + ' ' + s.segs[i].text);
+  for(var i=0;i<s.segs.length;i++) out.push((s.segs[i].t ? s.segs[i].t + ' ' : '') + s.segs[i].text);
   return out.join('\n');
 }
 function saveLive(){
   if(!S) return;
-  if(mode === 'rec' || mode === 'stopping' || mode === 'idle'){
+  if(mode === 'rec' || mode === 'paused' || mode === 'stopping' || mode === 'idle'){
     saveJSON(K.live, {id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true, updatedAt:Date.now()});
   }
 }
@@ -576,9 +597,14 @@ function buildRecognition(){
   };
   return r;
 }
+function elapsedMs(){
+  if(!S) return 0;
+  var now = (mode === 'paused' && pausedAt) ? pausedAt : Date.now();
+  return Math.max(0, now - S.startedAt - pauseTotalMs);
+}
 function addFinal(text){
   if(!S) S = newSession();
-  var t = '[' + hms(Date.now() - S.startedAt) + ']';
+  var t = '[' + hms(elapsedMs()) + ']';
   S.segs.push({t:t, text:text});
   var span = document.createElement('span');
   span.className = 'sg';
@@ -589,13 +615,24 @@ function addFinal(text){
   autoScroll();
   saveLive();
 }
+function addMarker(text){
+  if(!S) return;
+  S.segs.push({t:'', text:text});
+  var span = document.createElement('span');
+  span.className = 'sg';
+  span.innerHTML = '<span class="ts" style="color:var(--warn)">' + esc(text) + '</span>';
+  el.lines.appendChild(span);
+  el.empty.classList.add('hide');
+  autoScroll();
+  saveLive();
+}
 
 /* ---------- 타이머 / 웨이크락 ---------- */
 function startTimer(){
   stopTimer();
   tickT = setInterval(function(){
     if(!S) return;
-    el.timer.textContent = hms(Date.now() - S.startedAt);
+    el.timer.textContent = hms(elapsedMs());
   }, 500);
 }
 function stopTimer(){ if(tickT){ clearInterval(tickT); tickT = null; } }
@@ -653,6 +690,8 @@ async function startRecording(){
     setQueue(q2);
   }
   S = newSession();
+  pauseTotalMs = 0;
+  pausedAt = 0;
   interimTxt = '';
   lastFull = '';
   if(el.ftRowSend) el.ftRowSend.classList.add('hide');
@@ -677,9 +716,48 @@ async function startRecording(){
   saveLive();
 }
 
+/* ---------- 일시정지 / 재개 ---------- */
+function pauseRecording(){
+  if(mode !== 'rec') return;
+  wantMic = false;
+  clearTimeout(restartT);
+  try{ if(rec) rec.abort(); }catch(e){}
+  if(interimTxt && S){
+    addFinal(interimTxt.replace(/\s+$/,''));
+    interimTxt = '';
+    renderInterim();
+  }
+  try{ if(mediaRec && mediaRec.state === 'recording') mediaRec.pause(); }catch(e){}
+  pausedAt = Date.now();
+  stopTimer();
+  var d = new Date();
+  var nowStr = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  addMarker('(일시정지 ' + nowStr + ')');
+  setMode('paused');
+  setBadge('⏸️ 일시정지 중 — [재개]를 누르면 이어서 녹음·전사됩니다', 'busy');
+  saveLive();
+}
+function resumeRecording(){
+  if(mode !== 'paused') return;
+  if(pausedAt){ pauseTotalMs += Date.now() - pausedAt; pausedAt = 0; }
+  try{ if(mediaRec && mediaRec.state === 'paused') mediaRec.resume(); }catch(e){}
+  addMarker('(재개)');
+  lockScreen();
+  startTimer();
+  wantMic = true;
+  rec = buildRecognition();
+  try{ rec.start(); }catch(e){
+    setTimeout(function(){ try{ if(wantMic) rec.start(); }catch(e2){} }, 250);
+  }
+  setMode('rec');
+  setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+  saveLive();
+}
+
 /* ---------- 중지 ---------- */
 function stopRecording(){
-  if(mode !== 'rec') return;
+  if(mode !== 'rec' && mode !== 'paused') return;
+  if(mode === 'paused' && pausedAt){ pauseTotalMs += Date.now() - pausedAt; pausedAt = 0; }
   wantMic = false;
   clearTimeout(restartT);
   try{ if(rec) rec.abort(); }catch(e){}
@@ -700,7 +778,7 @@ function finishStop(shouldSend){
   }
   saveLive();
   renderBanner();
-  el.timer.textContent = hms(Date.now() - (S ? S.startedAt : Date.now()));
+  el.timer.textContent = hms(elapsedMs());
 
   if(!shouldSend){ setMode('idle'); return; }
 
@@ -844,9 +922,13 @@ async function sendCurrent(){
 
 /* ---------- 버튼 ---------- */
 el.btnMain.addEventListener('click', function(){
-  if(mode === 'rec') stopRecording();
+  if(mode === 'rec' || mode === 'paused') stopRecording();
   else if(mode === 'error' && S && S.segs.length) sendCurrent();
   else startRecording();
+});
+el.btnPause.addEventListener('click', function(){
+  if(mode === 'rec') pauseRecording();
+  else if(mode === 'paused') resumeRecording();
 });
 
 el.btnTest.addEventListener('click', async function(){
