@@ -289,7 +289,7 @@ var srMicFails = 0, srSuspended = false, srAbortAt = 0;   /* 오디오와 부딪
 /* v5(12-09): 전사 공백 감지 — 마지막 인식 결과 시각 기준 15초 이상 새 결과가 없으면 공백으로 기록 */
 var SR_GAP_MS = 15000;
 var lastSrResultAt = 0;     /* 마지막 확정/중간 결과 수신 시각(Date.now) */
-var srGapStartMs = 0;       /* 진행 중인 공백의 시작(녹음 경과 ms). 0이면 공백 아님 */
+var srGapStartMs = -1;      /* 진행 중인 공백의 시작(녹음 경과 ms). -1이면 공백 아님(0ms 공백도 유효) */
 var gapT = null;            /* 공백 감시 타이머 */
 var media = null, mediaRec = null, audioBlob = null;
 var wakeLock = null, tickT = null;
@@ -876,9 +876,9 @@ function buildRecognition(){
     setSrDiag('ok');
     if(!lastSrResultAt) lastSrResultAt = Date.now();
     /* 공백 중에는 이 배지가 공백 표시를 덮지 않는다 */
-    if(mode === 'rec' && !srGapStartMs) setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+    if(mode === 'rec' && srGapStartMs < 0) setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
   };
-  r.onsoundstart = function(){ if(srMode !== 'ok' && !srGapStartMs) setSrDiag('ok'); };
+  r.onsoundstart = function(){ if(srMode !== 'ok' && srGapStartMs < 0) setSrDiag('ok'); };
   r.onresult = function(e){
     noteSrResult();
     var out = '';
@@ -898,7 +898,7 @@ function buildRecognition(){
     renderInterim();
   };
   r.onspeechstart = function(){
-    if(mode === 'rec' && !srGapStartMs) setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
+    if(mode === 'rec' && srGapStartMs < 0) setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
   };
   r.onerror = function(e){ handleSrError((e && e.error) || ''); };
   r.onend = function(){ srRunning = false; handleSrEnd(); };
@@ -1030,7 +1030,7 @@ function srStop(){
    오디오 녹음(MediaRecorder)은 이때도 절대 멈추지 않는다. */
 function noteSrResult(){
   lastSrResultAt = Date.now();
-  if(srGapStartMs) closeSrGap();
+  if(srGapStartMs >= 0) closeSrGap();
 }
 function startGapWatch(){
   stopGapWatch();
@@ -1039,8 +1039,8 @@ function startGapWatch(){
 function stopGapWatch(){ if(gapT){ clearInterval(gapT); gapT = null; } }
 function gapTick(){
   if(mode !== 'rec' || !lastSrResultAt) return;
-  if(!srGapStartMs && Date.now() - lastSrResultAt >= SR_GAP_MS) openSrGap();
-  if(srGapStartMs){
+  if(srGapStartMs < 0 && Date.now() - lastSrResultAt >= SR_GAP_MS) openSrGap();
+  if(srGapStartMs >= 0){
     setBadge('⚠️ 전사 공백 (오디오 녹음 계속)', 'err');
     if(!(DIAG.sr.s === 'warn' && DIAG.sr.t === '공백')) setSrDiag('warn', '공백');
   }
@@ -1054,11 +1054,11 @@ function openSrGap(){
   saveLive();
 }
 function closeSrGap(){
-  if(!srGapStartMs) return;
+  if(srGapStartMs < 0) return;
   var endMs = Math.max(srGapStartMs + 1000, elapsedMs());
   var g = {s: srGapStartMs, e: endMs};
   if(S){ if(!S.gaps) S.gaps = []; S.gaps.push(g); }
-  srGapStartMs = 0;
+  srGapStartMs = -1;
   lastSrResultAt = Date.now();
   addUiNote('(전사 재개 — 공백 ' + gapSpan(g) + ')');
   if(mode === 'rec'){
@@ -1167,7 +1167,7 @@ document.addEventListener('visibilitychange', function(){
 function teardownAudioSr(){
   wantSr = false; audioWanted = false;
   clearTimeout(restartT); restartT = null;
-  stopGapWatch(); srGapStartMs = 0; lastSrResultAt = 0;
+  stopGapWatch(); srGapStartMs = -1; lastSrResultAt = 0;
   clearTimeout(audioStartT); clearTimeout(audioStopT); audioStopT = null;
   var r0 = rec;
   if(r0){
@@ -1260,7 +1260,7 @@ async function startRecording(){
     /* 전사(onstart)를 먼저 켜고, 그로부터 800ms(안 오면 최대 1.5초) 뒤에 오디오 녹음을 붙인다.
        기본 켜짐(11:32 확정) — 녹음 파일 저장 + 전사 + 텔방 전송을 동시에. */
     if(opt.audioRec) scheduleAudioBackup();
-    srGapStartMs = 0; lastSrResultAt = Date.now(); startGapWatch();
+    srGapStartMs = -1; lastSrResultAt = Date.now(); startGapWatch();
     startSrHealth();
     saveLive();
   }catch(e){
@@ -1372,7 +1372,7 @@ function resumeRecording(){
   wantMic = true; wantSr = true; srFails = 0; lastSrError = '';
   srMicFails = 0; if(srSuspended){ srSuspended = false; setSrDiag('warn', '연결 중'); }
   srOnStartAt = 0;
-  srGapStartMs = 0; lastSrResultAt = Date.now(); startGapWatch();
+  srGapStartMs = -1; lastSrResultAt = Date.now(); startGapWatch();
   srSelfAbort();
   srKick('resume');
   if(opt.audioRec && !audioRunning() && !media) scheduleAudioBackup();
@@ -1389,7 +1389,7 @@ function cancelRecording(){
   srStop();
   stopSrHealth();
   stopGapWatch();
-  srGapStartMs = 0; lastSrResultAt = 0;
+  srGapStartMs = -1; lastSrResultAt = 0;
   clearTimeout(audioStartT); audioStartT = null; audioBackupWaiting = false;
   stopTimer();
   unlockScreen();
@@ -2063,7 +2063,7 @@ window.__rec = {
       lastSrError: lastSrError, lastGumError: lastGumError, diag: {sr:Object.assign({}, DIAG.sr), aud:Object.assign({}, DIAG.aud)},
       audioWanted: audioWanted, audioUnexpected: audioUnexpected, wantSr: wantSr, wantMic: wantMic,
       srSuspended: srSuspended, srMicFails: srMicFails, srOnStartAt: srOnStartAt, audioStartedAt: audioStartedAt,
-      srGap: {open: !!srGapStartMs, sinceMs: srGapStartMs, lastResultAt: lastSrResultAt, thresholdMs: SR_GAP_MS},
+      srGap: {open: srGapStartMs >= 0, sinceMs: srGapStartMs >= 0 ? srGapStartMs : null, lastResultAt: lastSrResultAt, thresholdMs: SR_GAP_MS},
       gaps: (S && S.gaps) ? JSON.parse(JSON.stringify(S.gaps)) : [], gapLines: S ? gapLines(S) : [],
       audioStartTries: audioStartTries, audioBackupWaiting: audioBackupWaiting,
       btnAudioHidden: !!(el.btnAudio && el.btnAudio.classList.contains('hide')),
