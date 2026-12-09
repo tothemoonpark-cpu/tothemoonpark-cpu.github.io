@@ -57,6 +57,16 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
 .meta{font-size:12.5px;color:var(--dim);text-align:right;white-space:nowrap;padding-bottom:4px}
 .badge{margin-top:10px;font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:6px;min-height:18px}
 .badge.ok{color:var(--ok)} .badge.err{color:var(--warn)} .badge.busy{color:var(--acc)}
+.diag{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:4px 9px;border-radius:999px;background:#16222e;border:1px solid var(--line);color:var(--dim);line-height:1.3}
+.chip b{font-weight:700;color:#c9d8e6}
+.chip .d{width:7px;height:7px;border-radius:50%;background:#3c4c5c;flex:0 0 auto}
+.chip.ok{border-color:#1d5540} .chip.ok .d{background:var(--ok)} .chip.ok b{color:#7ce3b6}
+.chip.warn{border-color:#5d441c} .chip.warn .d{background:var(--warn)} .chip.warn b{color:#ffd39a}
+.chip.err{border-color:#5a2b2c} .chip.err .d{background:var(--rec)} .chip.err b{color:#ff9a94}
+.chip:active{background:#1e2c3a}
+.retrybar{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+.retrybar .sm{flex:1 1 0}
 
 .banner{margin-top:10px;background:#1b2434;border:1px solid #2c4160;border-radius:12px;padding:10px 12px}
 .banner-t{font-size:13px;color:#cfe0f3;margin-bottom:8px}
@@ -140,6 +150,14 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
         <div class="meta"><span id="charcount">0자</span> · <span id="segn">0문장</span></div>
       </div>
       <div class="badge" id="badge">대기 중 · 아래 버튼을 누르면 시작합니다</div>
+      <div class="diag" id="diag">
+        <button class="chip" id="chipSr" type="button"><span class="d"></span>전사 <b id="srTxt">대기</b></button>
+        <button class="chip" id="chipAudio" type="button"><span class="d"></span>오디오 <b id="audTxt">대기</b></button>
+      </div>
+      <div class="retrybar hide" id="retryBar">
+        <button class="sm primary" id="btnRetry" type="button">🔁 다시 시도</button>
+        <button class="sm" id="btnChrome2" type="button">🌐 Chrome으로 열기</button>
+      </div>
     </section>
 
     <div id="banner" class="banner hide">
@@ -177,10 +195,11 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
           <li><b>인터넷 필요</b> — Chrome의 음성인식은 구글 서버에서 처리됩니다. 비행기모드·오프라인에서는 전사가 되지 않습니다.</li>
           <li><b>Android Chrome 권장</b> — 삼성 인터넷·iOS Safari는 Web Speech API 지원이 제한적이라 인식이 안 되거나 끊길 수 있습니다.</li>
           <li><b>화면을 켜 두세요</b> — 화면 꺼짐 방지(WakeLock)를 켜지만, 배터리 절전이 강하게 걸리면 브라우저가 마이크를 끊을 수 있습니다. 충전기 연결을 권합니다.</li>
-          <li><b>자동 재연결</b> — 침묵이 길면 브라우저가 인식을 스스로 끊습니다. 앱이 0.15초 뒤 다시 켜지만, 그 짧은 순간 0.2~1초의 말이 빠질 수 있습니다.</li>
+          <li><b>자동 재연결</b> — 침묵이 길면 브라우저가 인식을 스스로 끊습니다. 앱이 자동으로 다시 켜지만(0.15초~최대 6초), 그 짧은 순간 0.2~1초의 말이 빠질 수 있습니다.</li>
+          <li><b>상태 배지</b> — 녹음 중 <b>전사 / 오디오</b> 두 배지로 어느 쪽이 살아 있는지 보입니다. 빨간 배지면 화면 위 안내를 확인하고, [전사] 배지를 눌러 다시 켜세요.</li>
           <li><b>정확도</b> — 고유명사·전문용어는 틀릴 수 있습니다. 전문은 <b>.txt 파일</b>로도 함께 저장·전송되니 나중에 다듬어 쓰시면 됩니다.</li>
           <li><b>텔레그램 한도</b> — 봇 메시지는 1통 4,096자, 파일은 50MB까지. 앱이 3,800자 단위로 나눠 보내고, 전문은 .txt로 첨부합니다.</li>
-          <li><b>오디오 백업</b> — 중지하면 32kbps 오디오(60분 ≈ 14MB)를 텔방으로 자동 전송합니다. 15MB를 넘으면 <b>part1·part2</b>로 나눠 보내며, 조각마다 그대로 재생됩니다. 마이크를 음성인식과 함께 써야 해서 오디오가 실패해도 전사는 계속됩니다.</li>
+          <li><b>오디오 백업(선택)</b> — 기본은 <b>꺼짐</b>입니다. 안드로이드에서 음성인식과 오디오 녹음이 마이크를 동시에 쓰면 전사가 끊길 수 있어서, 전사를 우선합니다. ⚙에서 직접 켜면 32kbps 오디오(60분 ≈ 14MB)를 텔방으로 보내고, 15MB를 넘으면 <b>part1·part2</b>로 나눠 보냅니다. 중간에 마이크가 끊기면 지금까지 분량은 보관되고 재연결을 시도합니다.</li>
           <li><b>보안</b> — 봇 토큰·방 ID는 이 기기 브라우저(localStorage)에만 저장되며 공개 페이지에는 들어 있지 않습니다. 기기를 바꾸면 전용 링크로 한 번만 다시 접속하시면 됩니다.</li>
           <li><b>90분 강연</b> — 배터리 소모와 발열이 큽니다. 강연 시작 전 <b>테스트 전송</b>으로 연결을 먼저 확인하세요.</li>
         </ol>
@@ -222,8 +241,9 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
     </div>
     <label class="chk"><input type="checkbox" id="optFile" checked> 전사 전문 <b>.txt 파일</b>도 함께 전송 (권장)</label>
     <label class="chk"><input type="checkbox" id="optSplit"> 3,500자 초과 시 <b>분할 메시지</b>로도 전송</label>
-    <label class="chk"><input type="checkbox" id="optAudioRec" checked> <b>오디오 녹음</b> (텔방 백업용 · 기본 켜짐)</label>
-    <label class="chk"><input type="checkbox" id="optAudioTg" checked> 중지 후 <b>오디오 파일</b>을 텔레그램으로 자동 전송 (15MB 단위 분할)</label>
+    <label class="chk"><input type="checkbox" id="optAudioRec"> <b>오디오 녹음</b> (텔방 백업용 · 기본 꺼짐)</label>
+    <p class="tiny" style="margin:-6px 0 12px">※ 안드로이드에서는 음성인식과 오디오 녹음이 같은 마이크를 동시에 쓰면 전사가 끊길 수 있습니다. 전사가 우선이면 꺼두세요.</p>
+    <label class="chk"><input type="checkbox" id="optAudioTg"> 중지 후 <b>오디오 파일</b>을 텔레그램으로 자동 전송 (15MB 단위 분할)</label>
     <div class="row" style="margin-top:14px">
       <button id="btnSave" class="sm primary">저장</button>
       <button id="btnClose" class="sm">닫기</button>
@@ -240,13 +260,15 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
 'use strict';
 
 /* ---------- 저장 키 ---------- */
-var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v2', optOld:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
-var DEFAULTS = {file:true, split:false, audioTg:true, audioRec:true};
+var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v3', optOld:'rec_options_v2', optOld2:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
+var DEFAULTS = {file:true, split:false, audioTg:false, audioRec:false};
 
 var $ = function(id){ return document.getElementById(id); };
 var el = {
   dot:$('dot'), connLine:$('connLine'), title:$('title'), timer:$('timer'), charcount:$('charcount'),
   segn:$('segn'), badge:$('badge'), banner:$('banner'), bannerTxt:$('bannerTxt'), btnRecover:$('btnRecover'),
+  chipSr:$('chipSr'), chipAudio:$('chipAudio'), srTxt:$('srTxt'), audTxt:$('audTxt'), retryBar:$('retryBar'),
+  btnRetry:$('btnRetry'), btnChrome2:$('btnChrome2'),
   btnDropQueue:$('btnDropQueue'), netbar:$('netbar'), console:$('console'), lines:$('lines'),
   interim:$('interim'), empty:$('empty'), btnMain:$('btnMain'), mainLbl:$('mainLbl'), btnPause:$('btnPause'), pauseLbl:$('pauseLbl'), btnCancel:$('btnCancel'), btnTest:$('btnTest'),
   btnCopy:$('btnCopy'), btnTxt:$('btnTxt'), btnAudio:$('btnAudio'), btnSet:$('btnSet'), modal:$('modal'),
@@ -256,12 +278,13 @@ var el = {
 };
 
 var cfg = {token:'', chat:''};
-var opt = {file:true, split:false, audioTg:true, audioRec:true};
+var opt = {file:true, split:false, audioTg:false, audioRec:false};
 
 var S = null;                 /* 현재 세션 {id,title,startedAt,segs:[{t,text}]} */
 var mode = 'idle';            /* idle | starting | rec | paused | stopping | sending | done | error | recovered */
 var interimTxt = '';
-var rec = null, wantMic = false, restartT = null;
+var rec = null, wantMic = false, wantSr = false, restartT = null;
+var srRunning = false, srFails = 0, srMode = 'idle', lastSrError = '', lastGumError = '', srHealthT = null;
 var media = null, mediaRec = null, audioBlob = null;
 var wakeLock = null, tickT = null;
 var pauseTotalMs = 0, pausedAt = 0;
@@ -312,22 +335,25 @@ function friendly(e){
   if(/blocked by the user|bot was blocked/i.test(m)) return '봇이 차단되어 있습니다 — 방에서 차단을 해제하세요';
   if(/Too Many Requests/i.test(m)) return '요청이 너무 많습니다 — 잠시 후 재시도하세요';
   if(/message is too long/i.test(m)) return '메시지가 너무 깁니다 (4,096자 제한)';
+  if(/AbortError|시간 초과|timeout/i.test(m)) return '응답이 없습니다(시간 초과) — 네트워크를 확인하세요';
   return m;
 }
 
 /* ---------- 설정 ---------- */
-/* 옵션 로드 — v2 키. 이전(v1)에 저장된 설정은 file/split만 이어받고
-   오디오 백업은 이번 버전 기본값(켜짐)으로 시작한다(2026-12-09 · 2번 확정).
-   v1의 audioTg 체크박스는 audioRec이 꺼져 있어 실제로 작동한 적이 없으므로 그대로 따르지 않는다. */
+/* 옵션 로드 — v3 키(2026-12-09 11:00 확정).
+   v2 배포에서 audioRec:true가 저장되어 Android에서 전사가 끊겼으므로
+   v2 이전 파일설정만 이어받고 오디오는 무조건 OFF로 되돌린다. */
 function loadOpt(){
   var saved = readJSON(K.opt, null);
   if(!saved || typeof saved !== 'object'){
-    var old = readJSON(K.optOld, null);
-    saved = {
-      file: (old && typeof old.file === 'boolean') ? old.file : DEFAULTS.file,
-      split: (old && typeof old.split === 'boolean') ? old.split : DEFAULTS.split,
-      audioRec: true, audioTg: true
+    var prev = readJSON(K.optOld, null);   /* v2 — 10:18 배포의 오염된 오디오 설정 */
+    var old  = readJSON(K.optOld2, null);  /* v1 */
+    var pick = function(k, d){
+      if(prev && typeof prev[k] === 'boolean') return prev[k];
+      if(old && typeof old[k] === 'boolean') return old[k];
+      return d;
     };
+    saved = {file: pick('file', DEFAULTS.file), split: pick('split', DEFAULTS.split), audioRec:false, audioTg:false};
     saveJSON(K.opt, saved);
   }
   var o = Object.assign({}, DEFAULTS, saved);
@@ -466,6 +492,35 @@ function setMode(m){
   if(m === 'recovered'){ el.title.value = S ? S.title : ''; }
 }
 
+/* ---------- 진단 표시(전사·오디오 각각 살아 있는지) ---------- */
+var DIAG = { sr:{s:'idle', t:'대기'}, aud:{s:'idle', t:'대기'} };
+var DIAG_LABEL = {ok:'정상', warn:'재연결', err:'끊김', off:'꺼짐', idle:'대기'};
+function diagCls(s){ return s === 'ok' ? 'ok' : (s === 'warn' ? 'warn' : (s === 'err' ? 'err' : '')); }
+function renderDiag(){
+  if(el.chipSr){ el.chipSr.className = 'chip ' + diagCls(DIAG.sr.s); el.srTxt.textContent = DIAG.sr.t || DIAG_LABEL[DIAG.sr.s] || '대기'; }
+  if(el.chipAudio){ el.chipAudio.className = 'chip ' + diagCls(DIAG.aud.s); el.audTxt.textContent = DIAG.aud.t || DIAG_LABEL[DIAG.aud.s] || '대기'; }
+}
+function setSrDiag(s, t){ DIAG.sr = {s:s, t:t || DIAG_LABEL[s] || ''}; srMode = s; renderDiag(); }
+function setAudioDiag(s, t){ DIAG.aud = {s:s, t:t || DIAG_LABEL[s] || ''}; renderDiag(); }
+function showRetry(){ if(el.retryBar) el.retryBar.classList.remove('hide'); }
+function hideRetry(){ if(el.retryBar) el.retryBar.classList.add('hide'); }
+function gumShort(){
+  if(lastGumError.indexOf('권한') >= 0) return '권한 거부';
+  if(lastGumError.indexOf('사용 중') >= 0) return '마이크 점유';
+  return '마이크 실패';
+}
+function audioRunning(){ return !!(mediaRec && (mediaRec.state === 'recording' || mediaRec.state === 'paused')); }
+/* 전사가 왜 0문장이었는지 한 줄로 짚어준다 */
+function failReason(){
+  if(lastSrError === 'not-allowed' || lastSrError === 'service-not-allowed') return '마이크 권한이 거부되었습니다';
+  if(lastSrError === 'audio-capture') return '음성인식이 마이크를 잡지 못했습니다(동시 녹음·다른 앱 점유)';
+  if(lastSrError === 'network') return '음성인식 서버 연결 실패(네트워크·브라우저)';
+  if(lastSrError === 'aborted') return '음성인식이 중단되었습니다';
+  if(lastGumError) return lastGumError;
+  if(isInAppBrowser()) return '앱 내 브라우저에서는 음성인식이 차단됩니다 — Chrome에서 열어 주세요';
+  return '음성인식이 문장을 잡지 못했습니다 · 마이크·인터넷 확인 후 [다시 시도]';
+}
+
 /* ---------- 세션 ---------- */
 function newSession(){
   return {
@@ -529,9 +584,11 @@ function pickMime(){
    - 전사(Web Speech)가 우선: 오디오가 실패해도 전사는 계속된다. */
 var AUDIO_BPS = 32000;
 var PART_MAX = 15 * 1024 * 1024;
+var TIMESLICE_MS = 10000;   /* 10초마다 조각 확보 — 중간에 녹음기가 죽어도 최대 10초만 위험 */
 var audioParts = [], partChunks = [], partBytes = 0;
 var mediaMimeType = '', audioWanted = false, rotating = false, audioBroken = false, audioDiscard = false;
 var audioPending = null, audioWaitUntil = 0, audioStartT = null, audioStopT = null;
+var audioReopenTries = 0, audioReopenInFlight = false, audioUnexpected = 0, lastChunkAt = 0;
 
 function makeRecorder(stream){
   var mime = pickMime();
@@ -545,6 +602,42 @@ function makeRecorder(stream){
   }
   return null;
 }
+function streamAlive(st){
+  try{ return !!st && st.getAudioTracks().some(function(t){ return t.readyState === 'live'; }); }catch(e){ return false; }
+}
+function streamStop(st){
+  try{ if(st) st.getTracks().forEach(function(t){ t.onended = null; t.onmute = null; t.onunmute = null; t.stop(); }); }catch(e){}
+}
+function gumReason(e){
+  var n = (e && e.name) || '';
+  if(n === 'NotAllowedError' || n === 'SecurityError') return '마이크 권한이 거부되었습니다 — 주소창 왼쪽 자물쇠(⋮) → 마이크 → 허용';
+  if(n === 'NotFoundError' || n === 'OverconstrainedError') return '마이크 장치를 찾지 못했습니다';
+  if(n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return '다른 앱이 마이크를 사용 중입니다 — 통화·녹음 앱을 닫고 다시 시도';
+  return '마이크를 열 수 없습니다' + (n ? ' (' + n + ')' : '');
+}
+function reqMic(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    lastGumError = '이 브라우저는 마이크 녹음(getUserMedia)을 지원하지 않습니다';
+    return Promise.reject(new Error(lastGumError));
+  }
+  if(location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'){
+    lastGumError = 'HTTPS가 아니면 마이크를 열 수 없습니다';
+    return Promise.reject(new Error(lastGumError));
+  }
+  return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
+    .then(function(st){ gUMok = true; lastGumError = ''; return st; })
+    .catch(function(e){ lastGumError = gumReason(e); throw e; });
+}
+/* 마이크 트랙이 죽으면(화면 꺼짐·다른 앱 점유·OS 회수) 지금까지 오디오를 보관하고 재연결한다 */
+function attachStream(st){
+  try{
+    st.getAudioTracks().forEach(function(t){
+      t.onended = function(){ if(!audioWanted) return; onMicTrackEnded(); };
+      t.onmute  = function(){ if(!audioWanted) return; setAudioDiag('warn', '신호 끊김'); };
+      t.onunmute = function(){ if(!audioWanted) return; setAudioDiag('ok'); };
+    });
+  }catch(e){}
+}
 function openRecorder(stream){
   var mr = null;
   try{ mr = makeRecorder(stream); }catch(e){ mr = null; }
@@ -553,26 +646,86 @@ function openRecorder(stream){
   mediaMimeType = mr.mimeType || mediaMimeType || 'audio/webm';
   mr.ondataavailable = function(e){
     if(!e || !e.data || !e.data.size) return;
+    lastChunkAt = Date.now();
     partChunks.push(e.data);
     partBytes += e.data.size;
+    if(!audioBroken) setAudioDiag('ok');
     if(partBytes >= PART_MAX && !rotating && audioWanted && mediaRec === mr && mr.state === 'recording'){
       rotating = true;
       try{ mr.stop(); }catch(err){ rotating = false; }
     }
   };
-  mr.onerror = function(){
-    if(audioBroken) return;
-    audioBroken = true;
-    toast('⚠️ 오디오 백업 오류 — 전사는 계속됩니다', 4200);
-  };
+  mr.onerror = function(ev){ onRecorderError(mr, ev); };
   mr.onstop = function(){ onRecorderStop(mr); };
-  try{ mr.start(1000); }catch(e){ mediaRec = null; return false; }
+  try{ mr.start(TIMESLICE_MS); }catch(e){
+    mediaRec = null;
+    return false;
+  }
   return true;
+}
+function onRecorderError(mr, ev){
+  var name = (ev && ev.error && ev.error.name) || '오류';
+  if(!audioWanted) return;
+  audioBroken = true;
+  setAudioDiag('warn', '오류');
+  setBadge('⚠️ 오디오 녹음 오류(' + name + ') — 지금까지 분량은 보관되고 전사는 계속됩니다', 'err');
+  toast('오디오 녹음 오류 — 자동 재연결을 시도합니다 (전사는 계속)', 4200);
+  reopenAudio('오디오 오류');
+}
+function onMicTrackEnded(){
+  if(!audioWanted) return;
+  setAudioDiag('warn', '마이크 끊김');
+  setBadge('⚠️ 마이크 신호가 끊겼습니다 — 지금까지 오디오는 보관, 다시 연결하는 중 · 전사는 계속됩니다', 'err');
+  toast('마이크가 끊겼습니다 — 지금까지 오디오는 보관하고 재연결합니다', 4200);
+  reopenAudio('마이크 끊김');
+}
+/* 사용자가 멈춘 게 아닌데 오디오가 멈췄거나 마이크가 죽었을 때 재연결(최대 3회) */
+async function reopenAudio(why){
+  if(!audioWanted || !opt.audioRec) return false;
+  if(mode !== 'rec' && mode !== 'paused') return false;
+  if(audioReopenInFlight) return false;
+  if(audioReopenTries >= 3){
+    audioWanted = false;
+    setAudioDiag('err', '오디오 중단');
+    setBadge('🔴 전사 중 — 오디오 백업은 중단되었습니다(지금까지 분량은 종료 시 전송) · 전사는 계속됩니다', 'err');
+    toast('오디오 백업을 계속할 수 없습니다 — 지금까지 녹음은 보관되어 전송됩니다', 5200);
+    return false;
+  }
+  audioReopenTries++;
+  audioReopenInFlight = true;
+  flushPart();
+  try{
+    streamStop(media); media = null; mediaRec = null;
+    await sleep(audioReopenTries === 1 ? 350 : 900);
+    if(!audioWanted || (mode !== 'rec' && mode !== 'paused')) return false;
+    var st = await reqMic();
+    attachStream(st);
+    media = st;
+    if(!openRecorder(st)) throw new Error('MediaRecorder 재시작 실패');
+    if(mode === 'paused'){ try{ if(mediaRec && mediaRec.state === 'recording') mediaRec.pause(); }catch(e){} }
+    audioReopenTries = 0; audioBroken = false;
+    setAudioDiag('ok');
+    toast('오디오 녹음을 다시 연결했습니다' + (why ? ' (' + why + ')' : ''), 3000);
+    return true;
+  }catch(e){
+    setAudioDiag('err', '재연결 실패');
+    if(audioReopenTries < 3){
+      setTimeout(function(){ reopenAudio(why); }, 1200);
+    }else{
+      audioWanted = false;
+      setBadge('🔴 전사 중 — 오디오 백업 중단(' + (lastGumError || '마이크 문제') + ') · 지금까지 분량은 보관 · 전사는 계속됩니다', 'err');
+      toast('오디오 백업 중단: ' + (lastGumError || '마이크를 다시 열 수 없습니다'), 5200);
+    }
+    return false;
+  }finally{
+    audioReopenInFlight = false;
+  }
 }
 function startMediaRecorder(stream){
   if(!window.MediaRecorder || !stream) return false;
   audioParts = []; partChunks = []; partBytes = 0; audioBroken = false; audioDiscard = false;
   audioWanted = true;
+  rotating = false;
   if(!openRecorder(stream)){
     audioWanted = false;
     toast('⚠️ 오디오 백업을 시작하지 못했습니다 — 전사만 계속합니다', 4200);
@@ -590,22 +743,31 @@ function flushPart(){
 }
 function onRecorderStop(mr){
   flushPart();
-  if(rotating && audioWanted && media){
+  if(rotating){
     rotating = false;
-    if(!openRecorder(media)){
-      audioWanted = false;
-      toast('⚠️ 오디오 백업이 중간에 끊겼습니다 — 앞부분까지 보냅니다', 4200);
+    if(audioWanted && mode !== 'idle' && mode !== 'done' && mode !== 'error'){
+      if(streamAlive(media) && openRecorder(media)) return;
+      reopenAudio('파일 분할');
+      return;
     }
+  }
+  /* 사용자가 멈춘 게 아닌데 onstop이 왔거나, 마이크가 죽은 경우 */
+  if(audioWanted && !audioDiscard && (mode === 'rec' || mode === 'paused')){
+    audioUnexpected++;
+    setAudioDiag('warn', '자동 중지');
+    setBadge('⚠️ 오디오 녹음이 예상치 않게 멈췄습니다 — 지금까지 분량 보관, 다시 연결 중 · 전사는 계속됩니다', 'err');
+    toast('오디오 녹음이 끊겨 지금까지 분량을 보관하고 재연결합니다', 4200);
+    if(mediaRec === mr) mediaRec = null;
+    reopenAudio('예상치 않은 중지');
     return;
   }
-  rotating = false;
   finishAudioParts();
 }
 function finishAudioParts(){
   clearTimeout(audioStopT); audioStopT = null;
   var stream = media;
   media = null; mediaRec = null;
-  if(stream){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} }
+  streamStop(stream);
   if(audioDiscard){ audioDiscard = false; audioParts = []; partChunks = []; partBytes = 0; audioBlob = null; return; }
   if(!audioParts.length) return;
   audioBlob = audioParts[0];
@@ -623,12 +785,16 @@ function stopMediaRecorder(discard){
   var mr = mediaRec;
   var stopped = false;
   if(mr && mr.state !== 'inactive'){
+    /* 10초 timeslice 사이에 죽어도 마지막 조각을 먼저 받아둔다 */
+    try{ if(mr.state === 'recording') mr.requestData(); }catch(e){}
+  }
+  if(mr && mr.state !== 'inactive'){
     try{ mr.stop(); stopped = true; }catch(e){ stopped = false; }
   }
   if(stopped){
     /* onstop이 오지 않는 경우(플랫폼 버그)를 대비한 안전 정리 */
     clearTimeout(audioStopT);
-    audioStopT = setTimeout(function(){ if(media || mediaRec) finishAudioParts(); }, 2500);
+    audioStopT = setTimeout(function(){ if(media || mediaRec || partChunks.length) finishAudioParts(); }, 2500);
     return;
   }
   finishAudioParts();
@@ -662,6 +828,14 @@ function buildRecognition(){
   r.continuous = true;
   r.interimResults = true;
   r.maxAlternatives = 1;
+  r.onstart = function(){ srRunning = true; };
+  /* onaudiostreamstart = 마이크를 실제로 잡았다는 확실한 신호 */
+  r.onaudiostart = function(){
+    srRunning = true; srFails = 0; lastSrError = '';
+    setSrDiag('ok');
+    if(mode === 'rec') setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+  };
+  r.onsoundstart = function(){ srFails = 0; if(srMode !== 'ok') setSrDiag('ok'); };
   r.onresult = function(e){
     var out = '';
     for(var i = e.resultIndex; i < e.results.length; i++){
@@ -675,45 +849,123 @@ function buildRecognition(){
       }
     }
     if(out) interimTxt = out.trim();
+    srFails = 0;
+    if(srMode !== 'ok') setSrDiag('ok');
     renderInterim();
   };
   r.onspeechstart = function(){
     if(mode === 'rec') setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
   };
-  r.onerror = function(e){
-    var err = e.error || '';
-    if(err === 'network'){
-      setBadge('⚠️ 음성인식 네트워크 오류 — 인터넷 연결을 확인하세요 (자동 재시도 중)', 'err');
+  r.onerror = function(e){ handleSrError((e && e.error) || ''); };
+  r.onend = function(){ srRunning = false; handleSrEnd(); };
+  return r;
+}
+/* 오류 코드별로 화면에 정확히 무엇이 문제인지 남긴다.
+   중요: 어떤 오류에서도 녹음 세션을 앱이 임의로 끝내지 않는다(오디오가 살아 있으면 계속). */
+function handleSrError(err){
+  lastSrError = err;
+  if(err === 'no-speech') return;                        /* 긴 침묵 — 정상, onend에서 재시작 */
+  if(err === 'aborted'){
+    if(wantSr && mode === 'rec') setSrDiag('warn', '재연결');
+    return;
+  }
+  if(err === 'network'){
+    srFails++;
+    setSrDiag(srFails >= 3 ? 'err' : 'warn', '서버 연결');
+    setBadge('⚠️ 음성인식 서버 연결 실패(network) — 인터넷을 확인하세요 · 자동 재시도 중' + (audioWanted ? ' (오디오 녹음은 계속)' : ''), 'err');
+    return;
+  }
+  if(err === 'not-allowed' || err === 'service-not-allowed'){
+    wantSr = false;
+    clearTimeout(restartT); restartT = null;
+    setSrDiag('err', '권한 거부');
+    if(audioWanted && streamAlive(media)){
+      setBadge('⚠️ 마이크 권한이 거부되어 전사만 멈췄습니다 — 오디오 녹음은 계속됩니다. 자물쇠 → 마이크 허용 후 [전사] 배지를 누르세요', 'err');
+      addMarker('(음성인식 중단 — 마이크 권한 거부 · 오디오 녹음은 계속)');
+      toast('전사만 멈췄습니다 — 오디오는 계속 녹음 중', 4600);
+    }else{
+      addMarker('(음성인식 중단 — 마이크 권한 거부)');
+      setBadge('⚠️ 마이크 권한이 거부되어 녹음을 계속할 수 없습니다 — 주소창 자물쇠(⋮) → 마이크 → 허용 후 다시 시도하세요', 'err');
+      showRetry();
+      wantMic = false; wantSr = false;
+      finishStop(true);   /* 남은 전사·오디오가 있으면 보내고 끝낸다 */
     }
-    if(err === 'not-allowed' || err === 'service-not-allowed'){
-      wantMic = false;
-      setBadge(gUMok
-        ? '⚠️ 음성인식 서비스가 거부되었습니다. Chrome을 최신으로 업데이트하고 인터넷 연결을 확인하세요.'
-        : '⚠️ 마이크 권한이 거부되었습니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
-      finishStop(false);
+    return;
+  }
+  if(err === 'audio-capture'){
+    srFails++;
+    setSrDiag(srFails >= 4 ? 'err' : 'warn', '마이크 점유');
+    if(srFails === 1){
+      setBadge('⚠️ 음성인식이 마이크를 잡지 못했습니다(audio-capture) — 다른 앱·오디오 녹음과의 공유 문제일 수 있습니다. 자동 재시도 중', 'err');
+      toast('전사 재연결 중 — 다른 녹음 앱이 있으면 닫아 주세요', 4000);
+    }else if(srFails === 4){
+      setBadge('⚠️ 전사가 계속 마이크를 잡지 못합니다 — [전사] 배지를 누르면 오디오 백업을 끊고 전사를 살립니다 (지금까지 오디오는 보관)', 'err');
+    }
+    return;
+  }
+  setSrDiag('warn', err || '오류');
+  if(err) toast('음성인식 오류: ' + err + ' (자동 재시도)', 3600);
+}
+function handleSrEnd(){
+  srRunning = false;
+  if(!wantSr) return;
+  if(mode !== 'rec' && mode !== 'starting') return;
+  srFails++;
+  var delays = [0,150,300,600,1200,2400,4000,6000];
+  var d = delays[Math.min(srFails, delays.length - 1)];
+  if(srFails >= 3) setSrDiag(srFails >= 8 ? 'err' : 'warn', srFails >= 8 ? '재연결 지연' : '재연결');
+  clearTimeout(restartT);
+  restartT = setTimeout(function(){
+    restartT = null;
+    srKick('end');
+  }, d + (document.visibilityState === 'hidden' ? 700 : 0));
+}
+/* 인식 시작 — start() 자체가 실패해도 조용히 넘기지 않는다 */
+function srKick(reason){
+  if(!wantSr) return;
+  if(mode !== 'rec' && mode !== 'starting') return;
+  if(srRunning) return;
+  clearTimeout(restartT); restartT = null;
+  if(srFails > 14 && lastSrError !== 'audio-capture' && lastSrError !== 'network'){
+    wantSr = false;
+    setSrDiag('err', '중단');
+    setBadge('⚠️ 전사를 다시 켜지 못했습니다 (' + (lastSrError || '알 수 없음') + ') — [전사] 배지를 눌러 재시도하세요', 'err');
+    showRetry();
+    return;
+  }
+  if(!rec){ rec = buildRecognition(); }
+  try{
+    rec.start();
+    srRunning = true;
+    if(srMode !== 'ok') setSrDiag('warn', '연결 중');
+  }catch(e){
+    var name = (e && e.name) || 'start-failed';
+    if(/InvalidStateError/i.test(name)){
+      /* 이전 인스턴스가 아직 정리 중 — abort 후 한 번만 다시 */
+      try{ rec.onend = null; rec.abort(); }catch(_){}
+      rec = null;
+      restartT = setTimeout(function(){ restartT = null; srKick('retry-invalid'); }, 400);
       return;
     }
-    if(err === 'audio-capture'){
-      setBadge('⚠️ 마이크를 찾지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인하세요.', 'err');
-      /* 오디오 백업이 마이크를 붙잡아 인식이 막힌 경우 → 백업을 끄고 전사 우선으로 되돌린다.
-         이미 녹음된 조각은 그대로 두어 종료할 때 보낸다. */
-      if(media || mediaRec){
-        audioWanted = false;
-        stopMediaRecorder(false);
-        toast('오디오 백업을 끄고 전사만 계속합니다 (마이크 공유 문제)', 4500);
-      }
+    lastSrError = name;
+    srFails++;
+    setSrDiag('err', '시작 실패');
+    if(srFails <= 3){
+      restartT = setTimeout(function(){ restartT = null; srKick('retry-start'); }, 500 * srFails);
+    }else{
+      try{ rec.onend = null; rec.abort(); }catch(_){}
+      rec = null;
+      restartT = setTimeout(function(){ restartT = null; srKick('new-instance'); }, 900);
     }
-    /* no-speech / network / aborted → onend에서 자동 재시작 */
-  };
-  r.onend = function(){
-    if(!wantMic) return;
-    clearTimeout(restartT);
-    restartT = setTimeout(function(){
-      if(!wantMic) return;
-      try{ r.start(); }catch(e){ /* 이미 시작됨 */ }
-    }, 150);
-  };
-  return r;
+  }
+}
+function srStop(){
+  wantSr = false;
+  clearTimeout(restartT); restartT = null;
+  var r0 = rec;
+  if(r0){ try{ r0.onend = null; r0.onerror = null; r0.abort(); }catch(e){} }
+  rec = null; srRunning = false;
+  if(mode !== 'paused') setSrDiag('idle', '꺼짐');
 }
 function elapsedMs(){
   if(!S) return 0;
@@ -764,15 +1016,59 @@ async function lockScreen(){
   }catch(e){ /* 미지원/거부 */ }
 }
 function unlockScreen(){ try{ if(wakeLock) wakeLock.release(); }catch(e){} wakeLock = null; }
+
+/* ---------- 상태 감시(3초) ----------
+   전사·오디오가 조용히 죽어 있는 경우를 잡아 재연결한다. */
+var healthMiss = 0;
+function startSrHealth(){ stopSrHealth(); healthMiss = 0; srHealthT = setInterval(srHealthCheck, 3000); }
+function stopSrHealth(){ if(srHealthT){ clearInterval(srHealthT); srHealthT = null; } }
+function srHealthCheck(){
+  if(mode !== 'rec') return;
+  if(wantSr && !srRunning && !restartT) srKick('health');
+  if(audioWanted && opt.audioRec && !audioReopenInFlight){
+    if(streamAlive(media) && audioRunning()){ healthMiss = 0; }
+    else{
+      healthMiss++;
+      if(healthMiss >= 2){ healthMiss = 0; reopenAudio('상태 점검'); }
+    }
+  }
+}
+
 document.addEventListener('visibilitychange', function(){
-  if(document.visibilityState === 'visible' && mode === 'rec' && !wakeLock) lockScreen();
+  if(document.visibilityState !== 'visible') return;
+  if(mode !== 'rec') return;
+  if(!wakeLock) lockScreen();
+  /* 화면 복귀 시 조용히 죽어 있는 전사·오디오를 되살린다 */
+  if(wantSr && !srRunning && !restartT) srKick('visible');
+  if(audioWanted && opt.audioRec && !audioReopenInFlight && !(streamAlive(media) && audioRunning())) reopenAudio('화면 복귀');
 });
 
 /* ---------- 시작 ---------- */
+/* 이전 인식·스트림을 확실히 정리한다 — 남아 있으면 마이크가 잠겨
+   '시작이 아예 안 되는' 원인이 된다(11:00 진단). */
+function teardownAudioSr(){
+  wantSr = false; audioWanted = false;
+  clearTimeout(restartT); restartT = null;
+  clearTimeout(audioStartT); clearTimeout(audioStopT); audioStopT = null;
+  var r0 = rec;
+  if(r0){
+    try{ r0.onend = null; r0.onerror = null; r0.onresult = null; r0.onaudiostart = null; r0.abort(); }catch(e){}
+  }
+  rec = null; srRunning = false;
+  var mr = mediaRec; mediaRec = null;
+  if(mr && mr.state !== 'inactive'){
+    try{ mr.onstop = null; mr.ondataavailable = null; mr.onerror = null; mr.stop(); }catch(e){}
+  }
+  streamStop(media); media = null;
+  rotating = false; audioReopenTries = 0;
+  return new Promise(function(res){ setTimeout(res, 320); });   /* OS에 마이크 해제가 반영될 시간 */
+}
+
 async function startRecording(){
-  if(mode === 'rec' || mode === 'starting' || mode === 'stopping') return;
+  if(mode === 'rec' || mode === 'starting' || mode === 'stopping' || mode === 'sending') return;
   if(!getSR()){
     setBadge('⚠️ 이 브라우저는 실시간 음성인식을 지원하지 않습니다. Android Chrome으로 열어 주세요.', 'err');
+    setSrDiag('off', '미지원');
     toast('Android Chrome에서 열어 주세요');
     return;
   }
@@ -782,90 +1078,119 @@ async function startRecording(){
   }
   setMode('starting');
   setBadge('마이크 권한을 확인하는 중…', 'busy');
+  hideRetry();
+  lastSrError = ''; lastGumError = ''; srFails = 0; srMode = 'idle';
+  audioUnexpected = 0; audioReopenTries = 0;
+  stopSrHealth();
+  try{
+    /* 1) 이전 세션 정리 */
+    await teardownAudioSr();
+    /* 2) 권한 상태 사전 점검 — 거부 상태면 조용히 멈추지 않고 바로 이유를 보여준다 */
+    var perm = 'unknown';
+    try{
+      if(navigator.permissions && navigator.permissions.query){
+        var ps = await navigator.permissions.query({name:'microphone'});
+        perm = ps.state;
+      }
+    }catch(e){ perm = 'unknown'; }
+    if(perm === 'denied'){
+      setMode('idle');
+      setSrDiag('err', '권한 거부');
+      setBadge('⚠️ 마이크 권한이 거부되어 있습니다 — 주소창 왼쪽 자물쇠(⋮) → 권한 → 마이크 → 허용으로 바꾼 뒤 [다시 시도]를 눌러 주세요.', 'err');
+      showRetry();
+      toast('마이크 권한이 차단되어 있습니다 (사이트 설정에서 허용)', 5200);
+      return;
+    }
 
-  media = null;
-  gUMok = false;
-  audioPending = null;
-  audioParts = []; partChunks = []; partBytes = 0; audioBroken = false; audioDiscard = false;
-  clearTimeout(audioStartT); clearTimeout(audioStopT);
+    gUMok = false;
+    audioPending = null;
+    audioParts = []; partChunks = []; partBytes = 0; audioBroken = false; audioDiscard = false; audioWanted = false;
+    clearTimeout(audioStartT); clearTimeout(audioStopT);
 
-  if(keepRecovered){
-    var q = queue(); q.unshift(keepRecovered); setQueue(q);
-  }else if(S && S.segs && S.segs.length && S.unsent !== false){
-    /* 전송 실패 등으로 남은 녹음을 잃지 않도록 큐로 옮겨 둔다 */
-    var q2 = queue();
-    q2.unshift({id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true});
-    setQueue(q2);
+    if(keepRecovered){
+      var q = queue(); q.unshift(keepRecovered); setQueue(q);
+    }else if(S && S.segs && S.segs.length && S.unsent !== false){
+      /* 전송 실패 등으로 남은 녹음을 잃지 않도록 큐로 옮겨 둔다 */
+      var q2 = queue();
+      q2.unshift({id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true});
+      setQueue(q2);
+    }
+    S = newSession();
+    pauseTotalMs = 0;
+    pausedAt = 0;
+    interimTxt = '';
+    lastFull = '';
+    if(el.ftRowSend) el.ftRowSend.classList.add('hide');
+    el.lines.innerHTML = '';
+    el.interim.classList.add('hide');
+    el.timer.textContent = '00:00:00';
+    el.empty.classList.add('hide');
+    updateCounts();
+    audioBlob = null; el.btnAudio.classList.add('hide');
+    if(el.btnAudioTg) el.btnAudioTg.classList.add('hide');
+
+    lockScreen();
+    startTimer();
+
+    wantMic = true;
+    wantSr = true;
+    setMode('rec');
+    setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+    setSrDiag('warn', '연결 중');
+    setAudioDiag(opt.audioRec ? 'warn' : 'off', opt.audioRec ? '준비 중' : '꺼짐');
+    srKick('start');
+    /* 오디오 백업은 기본 꺼짐(11:00 확정). 설정에서 켰을 때만 전사가 마이크를 잡은 뒤 실행 */
+    if(opt.audioRec) scheduleAudioBackup();
+    startSrHealth();
+    saveLive();
+  }catch(e){
+    wantMic = false; wantSr = false;
+    setMode('idle');
+    setSrDiag('err', '시작 실패');
+    setBadge('⚠️ 녹음을 시작하지 못했습니다 — ' + friendly(e), 'err');
+    showRetry();
   }
-  S = newSession();
-  pauseTotalMs = 0;
-  pausedAt = 0;
-  interimTxt = '';
-  lastFull = '';
-  if(el.ftRowSend) el.ftRowSend.classList.add('hide');
-  el.lines.innerHTML = '';
-  el.interim.classList.add('hide');
-  el.timer.textContent = '00:00:00';
-  el.empty.classList.add('hide');
-  updateCounts();
-  audioBlob = null; el.btnAudio.classList.add('hide');
-  if(el.btnAudioTg) el.btnAudioTg.classList.add('hide');
-
-  lockScreen();
-  startTimer();
-
-  wantMic = true;
-  rec = buildRecognition();
-  try{ rec.start(); }catch(e){
-    setTimeout(function(){ try{ if(wantMic) rec.start(); }catch(e2){} }, 250);
-  }
-  setMode('rec');
-  setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
-  /* 전사(Web Speech)가 마이크를 먼저 잡은 뒤에 오디오 백업을 켜다(동시 점유 충돌 완화) */
-  if(opt.audioRec) scheduleAudioBackup();
-  saveLive();
 }
 
 /* ---------- 오디오 백업 시작(전사와 분리 — 실패해도 전사를 막지 않는다) ---------- */
 function scheduleAudioBackup(){
   clearTimeout(audioStartT);
-  audioStartT = setTimeout(startAudioBackup, 700);
+  /* 전사(Web Speech)가 마이크를 먼저 잡은 뒤에 오디오 백업을 켠다(동시 점유 완화).
+     기본값은 꺼짐(11:00 확정) — 설정에서 직접 켰을 때만 실행된다. */
+  audioStartT = setTimeout(startAudioBackup, 900);
 }
 async function startAudioBackup(){
   if(!opt.audioRec || !wantMic || (mode !== 'rec' && mode !== 'paused')) return;
+  if(media) return;
   var stream = null;
+  setAudioDiag('warn', '마이크 여는 중');
   try{
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('getUserMedia 미지원');
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 }
-    });
-    gUMok = true;
+    stream = await reqMic();
   }catch(e){
-    setBadge('🔴 녹음·전사 중 — 오디오 백업은 꺼짐(마이크 공유·권한 문제)', 'err');
-    toast('오디오 백업 없이 전사만 진행합니다 (마이크 권한·공유 문제)', 4200);
+    audioWanted = false;
+    setAudioDiag('err', gumShort());
+    setBadge('🔴 전사 중 · 오디오 백업 꺼짐 — ' + lastGumError, 'err');
+    toast(lastGumError + ' → 오디오 없이 전사만 계속합니다', 5200);
     return;
   }
-  if(!wantMic || (mode !== 'rec' && mode !== 'paused')){
-    try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
-    return;
-  }
+  if(!wantMic || (mode !== 'rec' && mode !== 'paused')){ streamStop(stream); return; }
+  attachStream(stream);
   media = stream;
   if(!startMediaRecorder(stream)){
-    try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
-    media = null;
+    setAudioDiag('err', '시작 실패');
+    streamStop(stream); media = null;
     return;
   }
   if(mode === 'paused'){
     try{ if(mediaRec && mediaRec.state === 'recording') mediaRec.pause(); }catch(e){}
   }
+  setAudioDiag('ok');
 }
-
 /* ---------- 일시정지 / 재개 ---------- */
 function pauseRecording(){
   if(mode !== 'rec') return;
   wantMic = false;
-  clearTimeout(restartT);
-  try{ if(rec) rec.abort(); }catch(e){}
+  srStop();
   if(interimTxt && S){
     addFinal(interimTxt.replace(/\s+$/,''));
     interimTxt = '';
@@ -878,6 +1203,7 @@ function pauseRecording(){
   var nowStr = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   addMarker('(일시정지 ' + nowStr + ')');
   setMode('paused');
+  setSrDiag('warn', '일시정지');
   setBadge('⏸️ 일시정지 중 — [재개]를 누르면 이어서 녹음·전사됩니다', 'busy');
   saveLive();
 }
@@ -888,11 +1214,11 @@ function resumeRecording(){
   addMarker('(재개)');
   lockScreen();
   startTimer();
-  wantMic = true;
-  rec = buildRecognition();
-  try{ rec.start(); }catch(e){
-    setTimeout(function(){ try{ if(wantMic) rec.start(); }catch(e2){} }, 250);
-  }
+  wantMic = true; wantSr = true; srFails = 0; lastSrError = '';
+  try{ if(rec){ rec.onend = null; rec.abort(); } }catch(e){}
+  rec = null; srRunning = false;
+  srKick('resume');
+  if(opt.audioRec && !audioRunning() && !media) scheduleAudioBackup();
   setMode('rec');
   setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
   saveLive();
@@ -903,9 +1229,9 @@ function cancelRecording(){
   if(mode !== 'rec' && mode !== 'paused') return;
   if(!confirm('이 녹음을 취소할까요? 저장·전송되지 않습니다.')) return;
   wantMic = false;
-  clearTimeout(restartT);
+  srStop();
+  stopSrHealth();
   clearTimeout(audioStartT);
-  try{ if(rec) rec.abort(); }catch(e){}
   stopTimer();
   unlockScreen();
   /* 취소 → 오디오·전사 모두 전송하지 않는다 */
@@ -939,39 +1265,67 @@ function stopRecording(){
   if(mode !== 'rec' && mode !== 'paused') return;
   if(mode === 'paused' && pausedAt){ pauseTotalMs += Date.now() - pausedAt; pausedAt = 0; }
   wantMic = false;
-  clearTimeout(restartT);
-  try{ if(rec) rec.abort(); }catch(e){}
+  srStop();
   finishStop(true);
 }
 
 function finishStop(shouldSend){
   if(mode === 'stopping' || mode === 'sending') return;
-  setMode('stopping');
-  stopTimer();
-  unlockScreen();
-  transcriptDone = !shouldSend;
-  stopMediaRecorder(!shouldSend);
-  if(interimTxt && S){
-    addFinal(interimTxt.replace(/\s+$/,''));
-    interimTxt = '';
-    renderInterim();
-  }
-  var audioSession = (shouldSend && opt.audioRec && opt.audioTg && S && S.segs.length) ? S : null;
-  saveLive();
-  renderBanner();
-  el.timer.textContent = hms(elapsedMs());
+  try{
+    setMode('stopping');
+    stopTimer();
+    unlockScreen();
+    stopSrHealth();
+    var s = S;
+    var hasSegs = !!(s && s.segs && s.segs.length);
+    if(interimTxt && s){
+      addFinal(interimTxt.replace(/\s+$/,''));
+      interimTxt = '';
+      renderInterim();
+      hasSegs = true;
+    }
+    /* 전사가 0문장이면 오디오라도 바로 보낼 수 있게 대기 해제 */
+    transcriptDone = !shouldSend || !hasSegs;
+    stopMediaRecorder(!shouldSend);
+    var audioSession = null;
+    if(shouldSend && opt.audioRec && opt.audioTg){
+      audioSession = s || {id:'r'+Date.now(), title:(el.title.value || '').trim(), startedAt:Date.now(), segs:[]};
+    }
+    saveLive();
+    renderBanner();
+    el.timer.textContent = hms(elapsedMs());
+    setSrDiag('off', '꺼짐');
 
-  if(!shouldSend){ setMode('idle'); return; }
+    if(!shouldSend){ setMode('idle'); return; }
 
-  if(!S || !S.segs.length){
-    audioPending = null;
+    if(!hasSegs){
+      var why = failReason();
+      if(audioSession){
+        /* 전사 0문장이어도 녹음된 오디오는 반드시 보낸다 */
+        requestAudioSend(audioSession);
+        setMode('done');
+        setBadge('🎧 전사 0문장(' + why + ') — 녹음된 오디오는 텔방으로 보냅니다', 'err');
+        setTimeout(function(){
+          if(mode === 'done' && audioPending && !audioParts.length){
+            setBadge('⚠️ 전사 0문장 · 오디오도 남지 않았습니다 — ' + why, 'err');
+          }
+        }, 6000);
+      }else{
+        setMode('idle');
+        setBadge('⚠️ 전사 0문장 — ' + why, 'err');
+      }
+      showRetry();
+      return;
+    }
+    /* 전사 전문 전송이 끝난 뒤 오디오 백업을 보낸다(방 순서 유지) */
+    if(audioSession) requestAudioSend(audioSession);
+    sendCurrent();
+  }catch(e){
     setMode('idle');
-    setBadge(isInAppBrowser() ? '⚠️ 카톡·앱 내 브라우저에서는 음성인식이 차단됩니다. 상단 [Chrome으로 열기]를 눌러 주세요.' : '전사된 문장이 없습니다. Chrome 마이크 권한과 인터넷 연결을 확인하세요.', 'err');
-    return;
+    el.btnMain.disabled = false;
+    setBadge('⚠️ 마무리 중 오류 — ' + friendly(e), 'err');
+    showRetry();
   }
-  /* 전사 전문 전송이 끝난 뒤 오디오 백업을 보낸다(방 순서 유지) */
-  if(audioSession) requestAudioSend(audioSession);
-  sendCurrent();
 }
 
 /* ---------- 텔레그램 전송 ---------- */
@@ -990,6 +1344,15 @@ function checkCfg(){
   if(!cfg.token || !cfg.chat) throw new Error('텔레그램 설정이 없습니다. ⚙에서 봇 토큰·방 ID를 입력하거나 전용 링크로 한 번 접속해 주세요.');
 }
 
+/* 응답이 없는 네트워크에서 버튼이 '전송 중'에 묶이는 것을 막는 타임아웃 fetch */
+function fetchT(url, init, ms){
+  ms = ms || 25000;
+  if(typeof AbortController === 'undefined') return fetch(url, init);
+  var ctl = new AbortController();
+  var timer = setTimeout(function(){ try{ ctl.abort(); }catch(e){} }, ms);
+  var o = Object.assign({}, init, {signal: ctl.signal});
+  return fetch(url, o).then(function(r){ clearTimeout(timer); return r; }, function(e){ clearTimeout(timer); throw e; });
+}
 async function tgSend(method, payload){
   checkCfg();
   var body = Object.assign({chat_id: cfg.chat, disable_web_page_preview: true}, payload);
@@ -1002,7 +1365,7 @@ async function tgSend(method, payload){
     fd.append(k, typeof v === 'boolean' ? String(v) : v);
   });
   var r, j = null;
-  r = await fetch('https://api.telegram.org/bot' + cfg.token + '/' + method, { method:'POST', body: fd });
+  r = await fetchT('https://api.telegram.org/bot' + cfg.token + '/' + method, { method:'POST', body: fd }, 20000);
   try{ j = await r.json(); }catch(e){}
   if(!r.ok || !j || j.ok === false){
     throw new Error(redact((j && j.description) || ('HTTP ' + r.status)));
@@ -1016,7 +1379,7 @@ async function tgDoc(blob, filename, caption){
   fd.append('chat_id', cfg.chat);
   if(caption) fd.append('caption', caption);
   fd.append('document', blob, filename);
-  var r = await fetch('https://api.telegram.org/bot' + cfg.token + '/sendDocument', { method:'POST', body: fd });
+  var r = await fetchT('https://api.telegram.org/bot' + cfg.token + '/sendDocument', { method:'POST', body: fd }, 60000);
   var j = null;
   try{ j = await r.json(); }catch(e){}
   if(!r.ok || !j || j.ok === false) throw new Error(redact((j && j.description) || ('HTTP ' + r.status)));
@@ -1086,6 +1449,7 @@ async function sendAudioParts(s){
     for(var j=0;j<total;j++){
       var job = jobs[j];
       var cap = '🎧 오디오 백업 · ' + liveTitle(s);
+      if(!s.segs || !s.segs.length) cap += ' · 전사 없음(오디오만)';
       if(total > 1) cap += ' (' + (j+1) + '/' + total + ' · ' + mb(job.blob.size) + ')';
       cap += job.note;
       await withRetry((function(bb, nn, cc){ return function(){ return tgDoc(bb, nn, cc); }; })(job.blob, job.name, cap), 2);
@@ -1180,6 +1544,8 @@ async function sendCurrent(){
   }finally{
     transcriptDone = true;
     flushAudioSend();
+    /* 어떤 경로로 끝나든 버튼이 '전송 중'에 묶여 굳지 않게 한다 */
+    el.btnMain.disabled = false;
   }
 }
 
@@ -1431,19 +1797,42 @@ function checkBrowserEnv(){
   }
 }
 
-function boot(){
-if($('btnOpenChrome')){
-  $('btnOpenChrome').addEventListener('click', function(){
-    var url = buildShareUrl();
-    if(/Android/i.test(navigator.userAgent || '')){
-      var noProto = url.replace(/^https?:\/\//, '');
-      location.href = 'intent://' + noProto + '#Intent;scheme=https;package=com.android.chrome;end';
-    }else{
-      if(navigator.clipboard) navigator.clipboard.writeText(url);
-      toast('링크 복사 완료 — Chrome 주소창에 붙여넣어 주세요');
-    }
-  });
+function openInChrome(){
+  var url = buildShareUrl();
+  if(/Android/i.test(navigator.userAgent || '')){
+    var noProto = url.replace(/^https?:\/\//, '');
+    location.href = 'intent://' + noProto + '#Intent;scheme=https;package=com.android.chrome;end';
+  }else{
+    if(navigator.clipboard) navigator.clipboard.writeText(url);
+    toast('링크 복사 완료 — Chrome 주소창에 붙여넣어 주세요');
+  }
 }
+
+function boot(){
+if($('btnOpenChrome')) $('btnOpenChrome').addEventListener('click', openInChrome);
+if($('btnChrome2')) $('btnChrome2').addEventListener('click', openInChrome);
+if(el.btnRetry) el.btnRetry.addEventListener('click', function(){ hideRetry(); startRecording(); });
+/* 전사 배지를 누르면 인식을 다시 켜고, 오디오 배지는 상태 안내만 한다 */
+if(el.chipSr) el.chipSr.addEventListener('click', function(){
+  if(mode !== 'rec'){ toast('녹음 중일 때만 다시 켤 수 있습니다'); return; }
+  if(audioWanted && lastSrError === 'audio-capture'){
+    audioWanted = false;
+    setAudioDiag('warn', '전사 우선');
+    toast('오디오 백업을 끊고 전사를 다시 켭니다 (지금까지 오디오는 보관)', 4600);
+  }
+  wantSr = true; srFails = 0;
+  try{ if(rec){ rec.onend = null; rec.abort(); } }catch(e){}
+  rec = null; srRunning = false;
+  setSrDiag('warn', '다시 연결');
+  srKick('manual');
+});
+if(el.chipAudio) el.chipAudio.addEventListener('click', function(){
+  if(mode === 'rec' || mode === 'paused'){
+    toast(audioWanted ? '오디오 녹음 중입니다' : '오디오 백업은 ⚙ 설정에서 켤 수 있습니다 (전사가 끊길 수 있음)', 4000);
+  }else{
+    toast(opt.audioRec ? '오디오 녹음 켜짐 · 지금은 대기 중' : '오디오 녹음 꺼짐 · ⚙ 설정에서 켜기', 3600);
+  }
+});
 if($('btnCopyAppUrl')){
   $('btnCopyAppUrl').addEventListener('click', function(){
     var url = buildShareUrl();
@@ -1460,6 +1849,9 @@ consumeCfgLink();
   }
   setMode('idle');
   setBadge('대기 중 · 아래 버튼을 누르면 시작합니다');
+  setSrDiag('idle', '대기');
+  setAudioDiag(opt.audioRec ? 'idle' : 'off', opt.audioRec ? '대기' : '꺼짐');
+  hideRetry();
   renderBanner();
   ensureSendButton();
   if(!getSR()){
@@ -1467,12 +1859,14 @@ consumeCfgLink();
   }
   el.timer.textContent = '00:00:00';
   updateCounts();
+  /* 이전에 audioRec이 켜져 저장되어 있으면 명확히 알린다 */
+  if(opt.audioRec) toast('오디오 녹음이 켜져 있습니다 — 안드로이드에서 전사가 끊기면 ⚙에서 끄세요', 5200);
 }
 boot();
 
 /* ---------- 자가검증용 (읽기 전용 + 모의 주입) ---------- */
 window.__rec = {
-  version: '1.1.0',
+  version: '1.2.0',
   state: function(){
     var total = 0;
     for(var i=0;i<audioParts.length;i++) total += audioParts[i].size;
@@ -1481,9 +1875,20 @@ window.__rec = {
       interim: interimTxt, hasCfg: !!(cfg.token && cfg.chat), opt: Object.assign({}, opt),
       audioBytes: total, audioParts: audioParts.length, audioMime: mediaMimeType,
       audioPending: !!audioPending, recState: mediaRec ? mediaRec.state : 'none',
-      srSupported: !!getSR(), hash: location.hash
+      srSupported: !!getSR(), srMode: srMode, srRunning: srRunning, srFails: srFails,
+      lastSrError: lastSrError, lastGumError: lastGumError, diag: {sr:Object.assign({}, DIAG.sr), aud:Object.assign({}, DIAG.aud)},
+      audioWanted: audioWanted, audioUnexpected: audioUnexpected, wantSr: wantSr, wantMic: wantMic,
+      btnDisabled: !!(el.btnMain && el.btnMain.disabled), hash: location.hash
     };
   },
+  diag: function(){ return {sr:Object.assign({}, DIAG.sr), aud:Object.assign({}, DIAG.aud), lastSrError:lastSrError, lastGumError:lastGumError, srFails:srFails}; },
+  /* 검증용: 오디오 조각을 위조해 0문장 종료 시 전송 경로를 확인한다(실제 전송은 fetch 모킹 후) */
+  mockAudio: function(kb){
+    audioParts = [new Blob([new Uint8Array((kb || 8) * 1024)], {type:'audio/webm'})];
+    partChunks = []; partBytes = 0; mediaMimeType = 'audio/webm';
+    return audioParts.length;
+  },
+  failReason: function(){ return failReason(); },
   audioInfo: function(){
     var out = [];
     for(var i=0;i<audioParts.length;i++) out.push({size: audioParts[i].size, type: audioParts[i].type});
