@@ -166,7 +166,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
       <div id="empty" class="empty">
         <div class="empty-i">🎙️</div>
         <p>아래 <b>녹음 시작</b> 버튼 한 번이면<br>한국어 실시간 전사가 시작됩니다.</p>
-        <p class="tiny">중지하면 전사 전문이 텔레그램 방으로<br>자동 전송됩니다.</p>
+        <p class="tiny">중지하면 전사 전문과 오디오 파일이<br>텔레그램 방으로 자동 전송됩니다.</p>
       </div>
     </section>
 
@@ -180,6 +180,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
           <li><b>자동 재연결</b> — 침묵이 길면 브라우저가 인식을 스스로 끊습니다. 앱이 0.15초 뒤 다시 켜지만, 그 짧은 순간 0.2~1초의 말이 빠질 수 있습니다.</li>
           <li><b>정확도</b> — 고유명사·전문용어는 틀릴 수 있습니다. 전문은 <b>.txt 파일</b>로도 함께 저장·전송되니 나중에 다듬어 쓰시면 됩니다.</li>
           <li><b>텔레그램 한도</b> — 봇 메시지는 1통 4,096자, 파일은 50MB까지. 앱이 3,800자 단위로 나눠 보내고, 전문은 .txt로 첨부합니다.</li>
+          <li><b>오디오 백업</b> — 중지하면 32kbps 오디오(60분 ≈ 14MB)를 텔방으로 자동 전송합니다. 15MB를 넘으면 <b>part1·part2</b>로 나눠 보내며, 조각마다 그대로 재생됩니다. 마이크를 음성인식과 함께 써야 해서 오디오가 실패해도 전사는 계속됩니다.</li>
           <li><b>보안</b> — 봇 토큰·방 ID는 이 기기 브라우저(localStorage)에만 저장되며 공개 페이지에는 들어 있지 않습니다. 기기를 바꾸면 전용 링크로 한 번만 다시 접속하시면 됩니다.</li>
           <li><b>90분 강연</b> — 배터리 소모와 발열이 큽니다. 강연 시작 전 <b>테스트 전송</b>으로 연결을 먼저 확인하세요.</li>
         </ol>
@@ -201,6 +202,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
       <button id="btnCopy" class="sm">전문 복사</button>
       <button id="btnTxt" class="sm">.txt 저장</button>
       <button id="btnAudio" class="sm hide">오디오 저장</button>
+      <button id="btnAudioTg" class="sm hide">🎧 오디오 재전송</button>
     </div>
   </footer>
 </div>
@@ -220,7 +222,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
     </div>
     <label class="chk"><input type="checkbox" id="optFile" checked> 전사 전문 <b>.txt 파일</b>도 함께 전송 (권장)</label>
     <label class="chk"><input type="checkbox" id="optSplit"> 3,500자 초과 시 <b>분할 메시지</b>로도 전송</label>
-    <label class="chk"><input type="checkbox" id="optAudioTg"> 중지 후 <b>오디오 파일</b>도 텔레그램 전송 (20MB 이하)</label>
+    <label class="chk"><input type="checkbox" id="optAudioRec" checked> <b>오디오 녹음</b> (텔방 백업용 · 기본 켜짐)</label>
+    <label class="chk"><input type="checkbox" id="optAudioTg" checked> 중지 후 <b>오디오 파일</b>을 텔레그램으로 자동 전송 (15MB 단위 분할)</label>
     <div class="row" style="margin-top:14px">
       <button id="btnSave" class="sm primary">저장</button>
       <button id="btnClose" class="sm">닫기</button>
@@ -237,8 +240,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 0}
 'use strict';
 
 /* ---------- 저장 키 ---------- */
-var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
-var DEFAULTS = {file:true, split:false, audioTg:false, audioRec:false};
+var K = {token:'tg_bot_token', chat:'tg_chat_id', opt:'rec_options_v2', optOld:'rec_options_v1', live:'rec_live_v1', queue:'rec_queue_v1'};
+var DEFAULTS = {file:true, split:false, audioTg:true, audioRec:true};
 
 var $ = function(id){ return document.getElementById(id); };
 var el = {
@@ -248,22 +251,22 @@ var el = {
   interim:$('interim'), empty:$('empty'), btnMain:$('btnMain'), mainLbl:$('mainLbl'), btnPause:$('btnPause'), pauseLbl:$('pauseLbl'), btnCancel:$('btnCancel'), btnTest:$('btnTest'),
   btnCopy:$('btnCopy'), btnTxt:$('btnTxt'), btnAudio:$('btnAudio'), btnSet:$('btnSet'), modal:$('modal'),
   inToken:$('inToken'), inChat:$('inChat'), btnPing:$('btnPing'), pingOut:$('pingOut'), optFile:$('optFile'),
-  optSplit:$('optSplit'), optAudioTg:$('optAudioTg'), btnSave:$('btnSave'), btnClose:$('btnClose'),
-  btnWipe:$('btnWipe'), toast:$('toast'), btnInstall:$('btnInstall')
+  optSplit:$('optSplit'), optAudioTg:$('optAudioTg'), optAudioRec:$('optAudioRec'), btnSave:$('btnSave'), btnClose:$('btnClose'),
+  btnWipe:$('btnWipe'), toast:$('toast'), btnInstall:$('btnInstall'), btnAudioTg:$('btnAudioTg')
 };
 
 var cfg = {token:'', chat:''};
-var opt = {file:true, split:false, audioTg:false};
+var opt = {file:true, split:false, audioTg:true, audioRec:true};
 
 var S = null;                 /* 현재 세션 {id,title,startedAt,segs:[{t,text}]} */
 var mode = 'idle';            /* idle | starting | rec | paused | stopping | sending | done | error | recovered */
 var interimTxt = '';
 var rec = null, wantMic = false, restartT = null;
-var media = null, mediaRec = null, chunks = [], audioBlob = null;
+var media = null, mediaRec = null, audioBlob = null;
 var wakeLock = null, tickT = null;
 var pauseTotalMs = 0, pausedAt = 0;
 var lastFull = '';            /* 재시도용 */
-var pendingAudioSession = null;
+var transcriptDone = true;    /* 전사 전송이 끝나야 오디오 백업을 보낸다 */
 
 /* ---------- 유틸 ---------- */
 function pad(n){ return (n<10?'0':'')+n; }
@@ -313,15 +316,35 @@ function friendly(e){
 }
 
 /* ---------- 설정 ---------- */
+/* 옵션 로드 — v2 키. 이전(v1)에 저장된 설정은 file/split만 이어받고
+   오디오 백업은 이번 버전 기본값(켜짐)으로 시작한다(2026-12-09 · 2번 확정).
+   v1의 audioTg 체크박스는 audioRec이 꺼져 있어 실제로 작동한 적이 없으므로 그대로 따르지 않는다. */
+function loadOpt(){
+  var saved = readJSON(K.opt, null);
+  if(!saved || typeof saved !== 'object'){
+    var old = readJSON(K.optOld, null);
+    saved = {
+      file: (old && typeof old.file === 'boolean') ? old.file : DEFAULTS.file,
+      split: (old && typeof old.split === 'boolean') ? old.split : DEFAULTS.split,
+      audioRec: true, audioTg: true
+    };
+    saveJSON(K.opt, saved);
+  }
+  var o = Object.assign({}, DEFAULTS, saved);
+  o.audioRec = !!o.audioRec;
+  o.audioTg = !!(o.audioTg && o.audioRec);
+  return o;
+}
 function loadCfg(){
   cfg.token = (localStorage.getItem(K.token) || '').trim();
   cfg.chat  = (localStorage.getItem(K.chat) || '').trim();
-  opt = Object.assign({}, DEFAULTS, readJSON(K.opt, {}));
+  opt = loadOpt();
   el.inToken.value = cfg.token;
   el.inChat.value = cfg.chat;
   el.optFile.checked = !!opt.file;
   el.optSplit.checked = !!opt.split;
   el.optAudioTg.checked = !!opt.audioTg;
+  el.optAudioRec.checked = !!opt.audioRec;
   renderConn();
 }
 function renderConn(){
@@ -500,46 +523,128 @@ function pickMime(){
   }
   return '';
 }
+/* 2번 확정(2026-12-09): 녹음 종료 시 오디오 파일을 텔레그램 방으로 자동 전송.
+   - 32kbps 모노 opus → 60분 ≈ 14MB
+   - 텔레그램 sendDocument 안전선 18MB를 넘지 않도록 15MB마다 파일을 끊어 녹음(조각마다 단독 재생 가능)
+   - 전사(Web Speech)가 우선: 오디오가 실패해도 전사는 계속된다. */
+var AUDIO_BPS = 32000;
+var PART_MAX = 15 * 1024 * 1024;
+var audioParts = [], partChunks = [], partBytes = 0;
+var mediaMimeType = '', audioWanted = false, rotating = false, audioBroken = false, audioDiscard = false;
+var audioPending = null, audioWaitUntil = 0, audioStartT = null, audioStopT = null;
+
+function makeRecorder(stream){
+  var mime = pickMime();
+  var tries = [];
+  if(mime) tries.push({mimeType:mime, audioBitsPerSecond:AUDIO_BPS});
+  tries.push({audioBitsPerSecond:AUDIO_BPS});
+  if(mime) tries.push({mimeType:mime});
+  tries.push(null);
+  for(var i=0;i<tries.length;i++){
+    try{ return tries[i] ? new MediaRecorder(stream, tries[i]) : new MediaRecorder(stream); }catch(e){}
+  }
+  return null;
+}
+function openRecorder(stream){
+  var mr = null;
+  try{ mr = makeRecorder(stream); }catch(e){ mr = null; }
+  if(!mr) return false;
+  mediaRec = mr;
+  mediaMimeType = mr.mimeType || mediaMimeType || 'audio/webm';
+  mr.ondataavailable = function(e){
+    if(!e || !e.data || !e.data.size) return;
+    partChunks.push(e.data);
+    partBytes += e.data.size;
+    if(partBytes >= PART_MAX && !rotating && audioWanted && mediaRec === mr && mr.state === 'recording'){
+      rotating = true;
+      try{ mr.stop(); }catch(err){ rotating = false; }
+    }
+  };
+  mr.onerror = function(){
+    if(audioBroken) return;
+    audioBroken = true;
+    toast('⚠️ 오디오 백업 오류 — 전사는 계속됩니다', 4200);
+  };
+  mr.onstop = function(){ onRecorderStop(mr); };
+  try{ mr.start(1000); }catch(e){ mediaRec = null; return false; }
+  return true;
+}
 function startMediaRecorder(stream){
-  if(!window.MediaRecorder) return;
-  try{
-    var mime = pickMime();
-    var mr = mime ? new MediaRecorder(stream, {mimeType:mime}) : new MediaRecorder(stream);
-    mediaRec = mr;
-    chunks = [];
-    mr.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
-    mr.onstop = function(){
-      try{
-        audioBlob = new Blob(chunks, {type: (mr.mimeType || 'audio/webm')});
-        if(audioBlob.size > 0){
-          el.btnAudio.classList.remove('hide');
-          el.btnAudio.textContent = '오디오 저장 (' + (audioBlob.size/1048576).toFixed(1) + 'MB)';
-        }
-        if(opt.audioTg && pendingAudioSession && audioBlob.size <= 20*1024*1024){
-          tgDoc(audioBlob, audioName(pendingAudioSession), '🎧 오디오 백업 · ' + liveTitle(pendingAudioSession))
-            .then(function(){ toast('오디오도 텔방으로 보냈습니다 🎧'); })
-            .catch(function(e){ toast('오디오 전송 실패: ' + friendly(e), 3500); });
-        }
-      }catch(e){}
-      pendingAudioSession = null;
-    };
-    mediaRec.start(1000);
-  }catch(e){ mediaRec = null; }
+  if(!window.MediaRecorder || !stream) return false;
+  audioParts = []; partChunks = []; partBytes = 0; audioBroken = false; audioDiscard = false;
+  audioWanted = true;
+  if(!openRecorder(stream)){
+    audioWanted = false;
+    toast('⚠️ 오디오 백업을 시작하지 못했습니다 — 전사만 계속합니다', 4200);
+    return false;
+  }
+  return true;
 }
-function stopMediaRecorder(){
-  try{ if(mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); }catch(e){}
-  try{ if(media && media.getTracks) media.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+function flushPart(){
+  if(partChunks.length){
+    var b = null;
+    try{ b = new Blob(partChunks, {type: mediaMimeType || 'audio/webm'}); }catch(e){}
+    if(b && b.size) audioParts.push(b);
+  }
+  partChunks = []; partBytes = 0;
+}
+function onRecorderStop(mr){
+  flushPart();
+  if(rotating && audioWanted && media){
+    rotating = false;
+    if(!openRecorder(media)){
+      audioWanted = false;
+      toast('⚠️ 오디오 백업이 중간에 끊겼습니다 — 앞부분까지 보냅니다', 4200);
+    }
+    return;
+  }
+  rotating = false;
+  finishAudioParts();
+}
+function finishAudioParts(){
+  clearTimeout(audioStopT); audioStopT = null;
+  var stream = media;
   media = null; mediaRec = null;
+  if(stream){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} }
+  if(audioDiscard){ audioDiscard = false; audioParts = []; partChunks = []; partBytes = 0; audioBlob = null; return; }
+  if(!audioParts.length) return;
+  audioBlob = audioParts[0];
+  var total = 0;
+  audioParts.forEach(function(b){ total += b.size; });
+  el.btnAudio.classList.remove('hide');
+  el.btnAudio.textContent = '오디오 저장 (' + mb(total) + (audioParts.length > 1 ? ' · ' + audioParts.length + '조각' : '') + ')';
+  if(audioParts.length > 1) toast('오디오가 커서 ' + audioParts.length + '조각으로 나눠 전송합니다 (조각마다 재생 가능)', 3600);
+  flushAudioSend();
 }
-function audioName(s){
-  var d = new Date(s.startedAt);
-  var ext = 'webm';
-  try{
-    var t = (audioBlob && audioBlob.type) || '';
-    if(t.indexOf('mp4') >= 0) ext = 'm4a';
-    else if(t.indexOf('ogg') >= 0) ext = 'ogg';
-  }catch(e){}
-  return ymd(d).replace(/-/g,'') + '_강연녹음_' + pad(d.getHours()) + pad(d.getMinutes()) + '.' + ext;
+function mb(n){ return (n/1048576).toFixed(1) + 'MB'; }
+function stopMediaRecorder(discard){
+  audioWanted = false;
+  if(discard) audioDiscard = true;
+  var mr = mediaRec;
+  var stopped = false;
+  if(mr && mr.state !== 'inactive'){
+    try{ mr.stop(); stopped = true; }catch(e){ stopped = false; }
+  }
+  if(stopped){
+    /* onstop이 오지 않는 경우(플랫폼 버그)를 대비한 안전 정리 */
+    clearTimeout(audioStopT);
+    audioStopT = setTimeout(function(){ if(media || mediaRec) finishAudioParts(); }, 2500);
+    return;
+  }
+  finishAudioParts();
+}
+function audioExt(){
+  var t = mediaMimeType || '';
+  if(/mp4|aac|m4a/i.test(t)) return 'm4a';
+  if(/ogg/i.test(t)) return 'ogg';
+  return 'webm';
+}
+function audioBaseName(s){
+  var d = new Date((s && s.startedAt) || Date.now());
+  return ymd(d).replace(/-/g,'') + '_강연녹음_' + pad(d.getHours()) + pad(d.getMinutes());
+}
+function audioName(s, idx, total){
+  return audioBaseName(s) + (total > 1 ? '_part' + (idx || 1) : '') + '.' + audioExt();
 }
 function txtName(s){
   var d = new Date(s.startedAt);
@@ -673,19 +778,9 @@ async function startRecording(){
 
   media = null;
   gUMok = false;
-  if(opt.audioRec){
-    try{
-      media = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:true, channelCount:1 }
-      });
-      gUMok = true;
-    }catch(e){
-      setMode('idle');
-      setBadge('⚠️ 마이크 권한이 필요합니다. 주소창 옆 자물쇠 → 마이크 → 허용.', 'err');
-      toast('마이크 권한을 허용해 주세요');
-      return;
-    }
-  }
+  audioPending = null;
+  audioParts = []; partChunks = []; partBytes = 0; audioBroken = false; audioDiscard = false;
+  clearTimeout(audioStartT); clearTimeout(audioStopT);
 
   if(keepRecovered){
     var q = queue(); q.unshift(keepRecovered); setQueue(q);
@@ -707,8 +802,8 @@ async function startRecording(){
   el.empty.classList.add('hide');
   updateCounts();
   audioBlob = null; el.btnAudio.classList.add('hide');
+  if(el.btnAudioTg) el.btnAudioTg.classList.add('hide');
 
-  if(media) startMediaRecorder(media);
   lockScreen();
   startTimer();
 
@@ -719,7 +814,43 @@ async function startRecording(){
   }
   setMode('rec');
   setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+  /* 전사(Web Speech)가 마이크를 먼저 잡은 뒤에 오디오 백업을 켜다(동시 점유 충돌 완화) */
+  if(opt.audioRec) scheduleAudioBackup();
   saveLive();
+}
+
+/* ---------- 오디오 백업 시작(전사와 분리 — 실패해도 전사를 막지 않는다) ---------- */
+function scheduleAudioBackup(){
+  clearTimeout(audioStartT);
+  audioStartT = setTimeout(startAudioBackup, 700);
+}
+async function startAudioBackup(){
+  if(!opt.audioRec || !wantMic || (mode !== 'rec' && mode !== 'paused')) return;
+  var stream = null;
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('getUserMedia 미지원');
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 }
+    });
+    gUMok = true;
+  }catch(e){
+    setBadge('🔴 녹음·전사 중 — 오디오 백업은 꺼짐(마이크 공유·권한 문제)', 'err');
+    toast('오디오 백업 없이 전사만 진행합니다 (마이크 권한·공유 문제)', 4200);
+    return;
+  }
+  if(!wantMic || (mode !== 'rec' && mode !== 'paused')){
+    try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+    return;
+  }
+  media = stream;
+  if(!startMediaRecorder(stream)){
+    try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+    media = null;
+    return;
+  }
+  if(mode === 'paused'){
+    try{ if(mediaRec && mediaRec.state === 'recording') mediaRec.pause(); }catch(e){}
+  }
 }
 
 /* ---------- 일시정지 / 재개 ---------- */
@@ -766,12 +897,13 @@ function cancelRecording(){
   if(!confirm('이 녹음을 취소할까요? 저장·전송되지 않습니다.')) return;
   wantMic = false;
   clearTimeout(restartT);
+  clearTimeout(audioStartT);
   try{ if(rec) rec.abort(); }catch(e){}
   stopTimer();
   unlockScreen();
-  pendingAudioSession = null;
-  stopMediaRecorder();
-  chunks = [];
+  /* 취소 → 오디오·전사 모두 전송하지 않는다 */
+  audioPending = null; audioWaitUntil = 0;
+  stopMediaRecorder(true);
   audioBlob = null;
   interimTxt = '';
   lastFull = '';
@@ -786,6 +918,7 @@ function cancelRecording(){
   el.empty.classList.remove('hide');
   el.timer.textContent = '00:00:00';
   el.btnAudio.classList.add('hide');
+  if(el.btnAudioTg) el.btnAudioTg.classList.add('hide');
   updateCounts();
   setMode('idle');
   renderBanner();
@@ -809,13 +942,14 @@ function finishStop(shouldSend){
   setMode('stopping');
   stopTimer();
   unlockScreen();
-  pendingAudioSession = (opt.audioTg && S && S.segs.length) ? S : null;
-  stopMediaRecorder();
+  transcriptDone = !shouldSend;
+  stopMediaRecorder(!shouldSend);
   if(interimTxt && S){
     addFinal(interimTxt.replace(/\s+$/,''));
     interimTxt = '';
     renderInterim();
   }
+  var audioSession = (shouldSend && opt.audioRec && opt.audioTg && S && S.segs.length) ? S : null;
   saveLive();
   renderBanner();
   el.timer.textContent = hms(elapsedMs());
@@ -823,10 +957,13 @@ function finishStop(shouldSend){
   if(!shouldSend){ setMode('idle'); return; }
 
   if(!S || !S.segs.length){
+    audioPending = null;
     setMode('idle');
     setBadge(isInAppBrowser() ? '⚠️ 카톡·앱 내 브라우저에서는 음성인식이 차단됩니다. 상단 [Chrome으로 열기]를 눌러 주세요.' : '전사된 문장이 없습니다. Chrome 마이크 권한과 인터넷 연결을 확인하세요.', 'err');
     return;
   }
+  /* 전사 전문 전송이 끝난 뒤 오디오 백업을 보낸다(방 순서 유지) */
+  if(audioSession) requestAudioSend(audioSession);
   sendCurrent();
 }
 
@@ -881,6 +1018,79 @@ async function tgDoc(blob, filename, caption){
 
 function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
 
+/* ---------- 오디오 백업 전송(2번 확정) ---------- */
+function requestAudioSend(session){
+  if(!session) return;
+  audioPending = session;
+  audioWaitUntil = Date.now() + 12000;   /* 조각 마감을 기다리는 한도 */
+  flushAudioSend();
+}
+function flushAudioSend(){
+  if(!audioPending || !transcriptDone) return;
+  if(!audioParts.length){
+    if(Date.now() > audioWaitUntil) audioPending = null;   /* 오디오가 없던 세션 */
+    return;
+  }
+  var s = audioPending;
+  audioPending = null;
+  sendAudioParts(s);
+}
+async function withRetry(fn, retries){
+  var last = null;
+  for(var i=0;i<=retries;i++){
+    try{ return await fn(); }
+    catch(e){
+      last = e;
+      var m = String((e && e.message) || e);
+      if(/Unauthorized|Not Found|chat not found|blocked|too large|too long|Entity Too Large|413/i.test(m)) break;
+      if(i < retries) await sleep(1200 * (i + 1));
+    }
+  }
+  throw last;
+}
+async function sendAudioParts(s){
+  if(!audioParts.length) return;
+  /* 15MB 회전으로 조각은 항상 18MB 아래지만, 화면 꺼짐·타이머 지연으로 한 덩어리가
+     커진 경우를 대비해 18MB 바이트 단위로 한 번 더 나눈다(이때는 이어붙임 필요). */
+  var LIMIT = 18 * 1024 * 1024;
+  var jobs = [];
+  for(var i=0;i<audioParts.length;i++){
+    var b = audioParts[i];
+    var baseNo = audioParts.length > 1 ? '_part' + (i+1) : '';
+    if(b.size > LIMIT){
+      var cnt = Math.ceil(b.size / LIMIT);
+      for(var k=0;k<cnt;k++){
+        jobs.push({
+          blob: b.slice(k*LIMIT, Math.min(b.size, (k+1)*LIMIT)),
+          name: audioBaseName(s) + baseNo + '-' + String.fromCharCode(97+k) + '.' + audioExt(),
+          note: ' · 용량 초과 분할 ' + (k+1) + '/' + cnt + '(순서대로 이어붙임)'
+        });
+      }
+    }else{
+      jobs.push({blob:b, name: audioName(s, i+1, audioParts.length), note:''});
+    }
+  }
+  var total = jobs.length;
+  if(!total) return;
+  if(el.btnAudioTg) el.btnAudioTg.classList.add('hide');
+  try{
+    for(var j=0;j<total;j++){
+      var job = jobs[j];
+      var cap = '🎧 오디오 백업 · ' + liveTitle(s);
+      if(total > 1) cap += ' (' + (j+1) + '/' + total + ' · ' + mb(job.blob.size) + ')';
+      cap += job.note;
+      await withRetry((function(bb, nn, cc){ return function(){ return tgDoc(bb, nn, cc); }; })(job.blob, job.name, cap), 2);
+      if(mode === 'done') setBadge('🎧 오디오 백업 텔방 전송 ' + (j+1) + '/' + total + ' 완료', 'ok');
+      if(j < total - 1) await sleep(500);
+    }
+    toast('오디오 백업을 텔방으로 보냈습니다 🎧' + (total > 1 ? ' (' + total + '조각)' : ''), 3600);
+  }catch(e){
+    if(el.btnAudioTg) el.btnAudioTg.classList.remove('hide');
+    if(mode === 'done' || mode === 'error') setBadge('⚠️ 오디오 백업 전송 실패 — [🎧 오디오 재전송]을 눌러 주세요', 'err');
+    toast('오디오 전송 실패: ' + friendly(e) + ' — [🎧 오디오 재전송]으로 다시 시도', 5200);
+  }
+}
+
 async function sendSession(s, progress){
   checkCfg();
   var full = buildFull(s);
@@ -930,8 +1140,9 @@ async function sendSession(s, progress){
 }
 
 async function sendCurrent(){
-  if(!S || !S.segs.length) return;
+  if(!S || !S.segs.length){ transcriptDone = true; flushAudioSend(); return; }
   if(mode === 'sending') return;
+  transcriptDone = false;
   if(el.ftRowSend) el.ftRowSend.classList.add('hide');
   var s = S;
   lastFull = buildFull(s);
@@ -957,6 +1168,9 @@ async function sendCurrent(){
     saveLive();
     setBadge('⚠️ 전송 실패 — ' + friendly(e) + ' · 아래 [전송 재시도] / [전문 복사] / [.txt 저장]으로 해결하세요.', 'err');
     el.btnMain.disabled = false;
+  }finally{
+    transcriptDone = true;
+    flushAudioSend();
   }
 }
 
@@ -1012,10 +1226,25 @@ el.btnTxt.addEventListener('click', function(){
 });
 
 el.btnAudio.addEventListener('click', function(){
-  if(!audioBlob){ toast('저장할 오디오가 없습니다'); return; }
+  if(!audioParts.length){ toast('저장할 오디오가 없습니다'); return; }
   var s = S || {startedAt:Date.now()};
-  download(audioBlob, audioName(s));
-  toast('오디오 파일을 저장했습니다');
+  var n = audioParts.length;
+  if(n === 1){ download(audioParts[0], audioName(s, 1, 1)); }
+  else{
+    for(var i=0;i<n;i++){
+      (function(idx){
+        setTimeout(function(){ download(audioParts[idx], audioName(s, idx+1, n)); }, idx * 900);
+      })(i);
+    }
+  }
+  toast('오디오 ' + (n > 1 ? n + '개 파일을' : '파일을') + ' 저장합니다', 3200);
+});
+
+el.btnAudioTg.addEventListener('click', function(){
+  if(!audioParts.length){ toast('다시 보낼 오디오가 없습니다'); return; }
+  var s = S || {id:'r'+Date.now(), title:(el.title.value || ''), startedAt: Date.now(), segs:[]};
+  el.btnAudioTg.classList.add('hide');
+  sendAudioParts(s);
 });
 
 function download(blob, name){
@@ -1090,18 +1319,25 @@ function ensureSendButton(){
 /* ---------- 설정 모달 ---------- */
 el.btnSet.addEventListener('click', function(){
   el.inToken.value = cfg.token; el.inChat.value = cfg.chat;
-  el.optFile.checked = !!opt.file; el.optSplit.checked = !!opt.split; el.optAudioTg.checked = !!opt.audioTg;
+  el.optFile.checked = !!opt.file; el.optSplit.checked = !!opt.split;
+  el.optAudioTg.checked = !!opt.audioTg; el.optAudioRec.checked = !!opt.audioRec;
   el.pingOut.textContent = '';
   el.modal.classList.remove('hide');
 });
 el.btnClose.addEventListener('click', function(){ el.modal.classList.add('hide'); });
 el.modal.addEventListener('click', function(e){ if(e.target === el.modal) el.modal.classList.add('hide'); });
 
+/* 오디오 녹음을 끄면 텔방 자동 전송도 같이 꺼진다(전송할 파일이 없으므로) */
+el.optAudioTg.addEventListener('change', function(){ if(el.optAudioTg.checked) el.optAudioRec.checked = true; });
+el.optAudioRec.addEventListener('change', function(){ if(!el.optAudioRec.checked) el.optAudioTg.checked = false; });
+
 el.btnSave.addEventListener('click', function(){
   var t = el.inToken.value.trim(), c = el.inChat.value.trim();
   if(t) localStorage.setItem(K.token, t); else localStorage.removeItem(K.token);
   if(c) localStorage.setItem(K.chat, c); else localStorage.removeItem(K.chat);
-  opt = {file: el.optFile.checked, split: el.optSplit.checked, audioTg: el.optAudioTg.checked};
+  var rec = el.optAudioRec.checked;
+  var tg = el.optAudioTg.checked && rec;
+  opt = {file: el.optFile.checked, split: el.optSplit.checked, audioTg: tg, audioRec: rec};
   saveJSON(K.opt, opt);
   loadCfg();
 checkBrowserEnv();
@@ -1225,14 +1461,65 @@ boot();
 
 /* ---------- 자가검증용 (읽기 전용 + 모의 주입) ---------- */
 window.__rec = {
-  version: '1.0.0',
+  version: '1.1.0',
   state: function(){
+    var total = 0;
+    for(var i=0;i<audioParts.length;i++) total += audioParts[i].size;
     return {
       mode: mode, segs: S ? S.segs.length : 0, chars: S ? buildFull(S).length : 0,
       interim: interimTxt, hasCfg: !!(cfg.token && cfg.chat), opt: Object.assign({}, opt),
-      audioBytes: audioBlob ? audioBlob.size : 0, srSupported: !!getSR(), hash: location.hash
+      audioBytes: total, audioParts: audioParts.length, audioMime: mediaMimeType,
+      audioPending: !!audioPending, recState: mediaRec ? mediaRec.state : 'none',
+      srSupported: !!getSR(), hash: location.hash
     };
   },
+  audioInfo: function(){
+    var out = [];
+    for(var i=0;i<audioParts.length;i++) out.push({size: audioParts[i].size, type: audioParts[i].type});
+    return {parts: out, mime: mediaMimeType, recState: mediaRec ? mediaRec.state : 'none', pending: !!audioPending};
+  },
+  /* 검증용: 실제 마이크(또는 크롬 가짜 마이크)로 N초 녹음해 Blob 생성까지만 확인한다. 텔방 전송은 하지 않는다. */
+  audioSelfTest: function(seconds){
+    var sec = Math.max(1, Math.min(30, seconds || 3));
+    return new Promise(function(resolve){
+      var out = {ok:false, parts:0, bytes:0, mime:'', error:''};
+      if(!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+        out.error = 'MediaRecorder/getUserMedia 미지원'; return resolve(out);
+      }
+      navigator.mediaDevices.getUserMedia({audio:{channelCount:1}}).then(function(stream){
+        media = stream;
+        audioParts = []; partChunks = []; partBytes = 0; audioBlob = null; audioBroken = false; audioDiscard = false;
+        audioWanted = true; audioPending = null;
+        if(!openRecorder(stream)){
+          out.error = 'MediaRecorder 시작 실패';
+          try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+          return resolve(out);
+        }
+        setTimeout(function(){
+          audioWanted = false;
+          try{ if(mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); }catch(e){}
+          setTimeout(function(){
+            out.parts = audioParts.length;
+            out.bytes = 0;
+            audioParts.forEach(function(b){ out.bytes += b.size; });
+            out.mime = mediaMimeType;
+            out.ok = audioParts.length > 0 && out.bytes > 0;
+            audioPending = null;   /* 테스트 녹음은 전송하지 않는다 */
+            resolve(out);
+          }, 900);
+        }, sec * 1000);
+      }).catch(function(e){ out.error = String((e && e.message) || e); resolve(out); });
+    });
+  },
+  /* 검증용: 전송 큐를 실제로 돌린다(fetch를 막아 둔 상태에서 호출하면 요청 내용만 확인 가능) */
+  testAudioSend: function(title){
+    if(!audioParts.length) return false;
+    var s = S || {id:'test', title: title || '검증용', startedAt: Date.now(), segs:[{t:'', text:'x'}]};
+    transcriptDone = true;
+    sendAudioParts(s);
+    return true;
+  },
+  setPartMax: function(n){ if(n > 0) PART_MAX = n; },
   session: function(){ return S ? JSON.parse(JSON.stringify(S)) : null; },
   inject: function(text, opts){
     /* 모의 전사 주입 — 실제 마이크 없이 UI/전송 경로를 검증할 때만 사용 */
