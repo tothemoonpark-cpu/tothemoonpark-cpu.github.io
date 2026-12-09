@@ -512,7 +512,7 @@ function gumShort(){
 function audioRunning(){ return !!(mediaRec && (mediaRec.state === 'recording' || mediaRec.state === 'paused')); }
 /* 전사가 왜 0문장이었는지 한 줄로 짚어준다 */
 function failReason(){
-  if(lastSrError === 'not-allowed' || lastSrError === 'service-not-allowed') return '마이크 권한이 거부되었습니다';
+  if(lastSrError === 'not-allowed' || lastSrError === 'service-not-allowed') return '마이크 권한이 거부되었습니다 — 주소창 자물쇠(⋮) → 마이크 → 허용 후 [다시 시도]';
   if(lastSrError === 'audio-capture') return '음성인식이 마이크를 잡지 못했습니다(동시 녹음·다른 앱 점유)';
   if(lastSrError === 'network') return '음성인식 서버 연결 실패(네트워크·브라우저)';
   if(lastSrError === 'aborted') return '음성인식이 중단되었습니다';
@@ -939,6 +939,12 @@ function srKick(reason){
     if(srMode !== 'ok') setSrDiag('warn', '연결 중');
   }catch(e){
     var name = (e && e.name) || 'start-failed';
+    if(/NotAllowedError|SecurityError/i.test(name)){
+      try{ rec.onend = null; rec.abort(); }catch(_){}
+      rec = null;
+      handleSrError('not-allowed');   /* 권한 거부 — 배지로 정확히 안내 */
+      return;
+    }
     if(/InvalidStateError/i.test(name)){
       /* 이전 인스턴스가 아직 정리 중 — abort 후 한 번만 다시 */
       try{ rec.onend = null; rec.abort(); }catch(_){}
@@ -1093,12 +1099,9 @@ async function startRecording(){
       }
     }catch(e){ perm = 'unknown'; }
     if(perm === 'denied'){
-      setMode('idle');
-      setSrDiag('err', '권한 거부');
-      setBadge('⚠️ 마이크 권한이 거부되어 있습니다 — 주소창 왼쪽 자물쇠(⋮) → 권한 → 마이크 → 허용으로 바꾼 뒤 [다시 시도]를 눌러 주세요.', 'err');
-      showRetry();
-      toast('마이크 권한이 차단되어 있습니다 (사이트 설정에서 허용)', 5200);
-      return;
+      /* 브라우저가 '차단'으로 보고해도 실제 마이크는 열릴 수 있다(브라우저·설드는 오탐이 있음).
+         막지 않고 안내만 한 뒤 그대로 시도하고, 정말 거부되면 오류 분기에서 정확히 알린다. */
+      toast('브라우저 설정상 마이크가 차단으로 표시됩니다 — 안 되면 사이트 설정에서 허용하세요', 5200);
     }
 
     gUMok = false;
