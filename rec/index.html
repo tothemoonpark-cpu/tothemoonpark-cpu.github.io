@@ -884,7 +884,6 @@ function handleSrError(err){
       addMarker('(음성인식 중단 — 마이크 권한 거부 · 오디오 녹음은 계속)');
       toast('전사만 멈췄습니다 — 오디오는 계속 녹음 중', 4600);
     }else{
-      addMarker('(음성인식 중단 — 마이크 권한 거부)');
       setBadge('⚠️ 마이크 권한이 거부되어 녹음을 계속할 수 없습니다 — 주소창 자물쇠(⋮) → 마이크 → 허용 후 다시 시도하세요', 'err');
       showRetry();
       wantMic = false; wantSr = false;
@@ -1269,6 +1268,16 @@ function stopRecording(){
   finishStop(true);
 }
 
+/* (일시정지)·(재개) 같은 표시만 있는 세션은 '전사 0문장'으로 본다 */
+function realSegCount(s){
+  if(!s || !s.segs) return 0;
+  var n = 0;
+  for(var i=0;i<s.segs.length;i++){
+    var t = s.segs[i] && s.segs[i].text ? s.segs[i].text : '';
+    if(!/^\s*\(/.test(t)) n++;
+  }
+  return n;
+}
 function finishStop(shouldSend){
   if(mode === 'stopping' || mode === 'sending') return;
   try{
@@ -1277,13 +1286,12 @@ function finishStop(shouldSend){
     unlockScreen();
     stopSrHealth();
     var s = S;
-    var hasSegs = !!(s && s.segs && s.segs.length);
     if(interimTxt && s){
       addFinal(interimTxt.replace(/\s+$/,''));
       interimTxt = '';
       renderInterim();
-      hasSegs = true;
     }
+    var hasSegs = realSegCount(s) > 0;
     /* 전사가 0문장이면 오디오라도 바로 보낼 수 있게 대기 해제 */
     transcriptDone = !shouldSend || !hasSegs;
     stopMediaRecorder(!shouldSend);
