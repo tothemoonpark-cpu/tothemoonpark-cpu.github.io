@@ -1394,8 +1394,8 @@ window.addEventListener('pagehide', function(){ saveLive(); });
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') saveLive(); });
 
 /* ---------- 부트 ---------- */
-function boot(){
-  function isInAppBrowser(){
+/* 설정 저장·무전사 종료 경로에서도 쓰이므로 boot() 밖(모듈 스코프)에 둔다 */
+function isInAppBrowser(){
   var ua = navigator.userAgent || '';
   return /KAKAOTALK|Telegram|NAVER|Instagram|FBAN|FBAV|Line|; wv\)/i.test(ua);
 }
@@ -1421,6 +1421,8 @@ function checkBrowserEnv(){
     }
   }
 }
+
+function boot(){
 if($('btnOpenChrome')){
   $('btnOpenChrome').addEventListener('click', function(){
     var url = buildShareUrl();
