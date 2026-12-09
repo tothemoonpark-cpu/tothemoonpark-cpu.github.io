@@ -285,7 +285,12 @@ var mode = 'idle';            /* idle | starting | rec | paused | stopping | sen
 var interimTxt = '';
 var rec = null, wantMic = false, wantSr = false, restartT = null;
 var srRunning = false, srFails = 0, srMode = 'idle', lastSrError = '', lastGumError = '', srHealthT = null;
-var srMicFails = 0, srSuspended = false, srAbortAt = 0;   /* 오디오와 부딪힌 횟수 / 전사 일시중단 여부 */
+var srMicFails = 0, srSuspended = false, srAbortAt = 0;   /* 오디오와 부딪힌 횟수 / (v5부터 미사용·항상 false) */
+/* v5(12-09): 전사 공백 감지 — 마지막 인식 결과 시각 기준 15초 이상 새 결과가 없으면 공백으로 기록 */
+var SR_GAP_MS = 15000;
+var lastSrResultAt = 0;     /* 마지막 확정/중간 결과 수신 시각(Date.now) */
+var srGapStartMs = 0;       /* 진행 중인 공백의 시작(녹음 경과 ms). 0이면 공백 아님 */
+var gapT = null;            /* 공백 감시 타이머 */
 var media = null, mediaRec = null, audioBlob = null;
 var wakeLock = null, tickT = null;
 var pauseTotalMs = 0, pausedAt = 0;
@@ -536,6 +541,7 @@ function newSession(){
     title: (el.title.value || '').trim(),
     startedAt: Date.now(),
     segs: [],
+    gaps: [],
     unsent: true
   };
 }
@@ -552,7 +558,7 @@ function buildFull(s){
 function saveLive(){
   if(!S) return;
   if(mode === 'rec' || mode === 'paused' || mode === 'stopping' || mode === 'idle'){
-    saveJSON(K.live, {id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, unsent:true, updatedAt:Date.now()});
+    saveJSON(K.live, {id:S.id, title:S.title, startedAt:S.startedAt, segs:S.segs, gaps:S.gaps || [], unsent:true, updatedAt:Date.now()});
   }
 }
 function clearLive(){ try{ localStorage.removeItem(K.live); }catch(e){} }
@@ -861,16 +867,20 @@ function buildRecognition(){
     srRunning = true;
     /* 전사가 마이크를 잡은 시점 — 이때부터 800ms 뒤에 오디오 녹음을 붙인다 */
     srOnStartAt = Date.now();
+    if(!lastSrResultAt) lastSrResultAt = Date.now();
     armAudioAfterSrStart();
   };
   /* onaudiostreamstart = 마이크를 실제로 잡았다는 확실한 신호 */
   r.onaudiostart = function(){
-    srRunning = true; srFails = 0; lastSrError = '';
+    srRunning = true; lastSrError = '';
     setSrDiag('ok');
-    if(mode === 'rec') setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+    if(!lastSrResultAt) lastSrResultAt = Date.now();
+    /* 공백 중에는 이 배지가 공백 표시를 덮지 않는다 */
+    if(mode === 'rec' && !srGapStartMs) setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
   };
-  r.onsoundstart = function(){ srFails = 0; if(srMode !== 'ok') setSrDiag('ok'); };
+  r.onsoundstart = function(){ if(srMode !== 'ok' && !srGapStartMs) setSrDiag('ok'); };
   r.onresult = function(e){
+    noteSrResult();
     var out = '';
     for(var i = e.resultIndex; i < e.results.length; i++){
       var res = e.results[i];
@@ -888,7 +898,7 @@ function buildRecognition(){
     renderInterim();
   };
   r.onspeechstart = function(){
-    if(mode === 'rec') setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
+    if(mode === 'rec' && !srGapStartMs) setBadge('🗣️ 음성 인식 중 — 말씀이 실시간으로 기록됩니다', 'err');
   };
   r.onerror = function(e){ handleSrError((e && e.error) || ''); };
   r.onend = function(){ srRunning = false; handleSrEnd(); };
@@ -940,29 +950,12 @@ function handleSrError(err){
   setSrDiag('warn', err || '오류');
   if(err) toast('음성인식 오류: ' + err + ' (자동 재시도)', 3600);
 }
-/* 오디오 녹음이 살아 있는데 전사만 마이크를 못 잡는 경우(audio-capture·aborted 3회 연속):
-   절대 MediaRecorder를 끄지 않는다. 전사만 일시중단하고 오디오 녹음·파일 저장·텔방 전송은 끝까지 간다(11:32 확정). */
+/* 오디오 녹음이 살아 있는데 전사만 마이크를 못 잡는 경우(audio-capture·aborted):
+   v5(12-09) — 전사를 포기하거나 일시중단하지 않는다. MediaRecorder는 그대로 두고
+   2초 뒤 재시작 루프(onend)로 계속 이어간다. */
 function noteSrMicFail(err){
-  if(!(audioWanted && audioRunning())) return;   /* 오디오가 없으면 기존 재시도 로직이 맞다 */
-  if(srSuspended) return;
   srMicFails++;
-  if(srMicFails < 3){
-    setSrDiag('warn', '재연결');
-    return;
-  }
-  suspendSrForAudio(err);
-}
-function suspendSrForAudio(err){
-  if(srSuspended) return;
-  srSuspended = true;
-  wantSr = false;
-  clearTimeout(restartT); restartT = null;
-  srSelfAbort();
-  setSrDiag('warn', '일시중단');
-  setBadge('⏸️ 전사 일시중단(오디오 녹음 계속) — 녹음 파일은 중지하면 폰에 저장되고 텔방으로 전송됩니다 · [전사] 배지를 누르면 다시 시도', 'err');
-  if(S && realSegCount(S) > 0) addMarker('(전사 일시중단 — 오디오 녹음은 계속)');
-  saveLive();
-  toast('전사만 일시중단했습니다 — 오디오 녹음은 끝까지 계속됩니다' + (err ? ' (' + err + ')' : ''), 5200);
+  if(audioWanted && audioRunning()) setSrDiag('warn', '재연결(오디오 유지)');
 }
 /* 스스로 abort()할 때 — 직후의 aborted 오류를 실패로 세지 않기 위한 표시 */
 function srSelfAbort(){
@@ -976,14 +969,14 @@ function handleSrEnd(){
   if(!wantSr) return;
   if(mode !== 'rec' && mode !== 'starting') return;
   srFails++;
-  var delays = [0,150,300,600,1200,2400,4000,6000];
-  var d = delays[Math.min(srFails, delays.length - 1)];
-  if(srFails >= 3) setSrDiag(srFails >= 8 ? 'err' : 'warn', srFails >= 8 ? '재연결 지연' : '재연결');
+  /* v5(12-09): 어떤 이유로 끊겼든 포기하지 않는다 — 2초 뒤 항상 재시작 루프.
+     (사용자가 중지·일시정지한 경우엔 wantSr가 false라 여기 오지 않는다) */
+  setSrDiag('warn', srFails >= 3 ? '재연결 중' : '재연결');
   clearTimeout(restartT);
   restartT = setTimeout(function(){
     restartT = null;
     srKick('end');
-  }, d + (document.visibilityState === 'hidden' ? 700 : 0));
+  }, 2000);
 }
 /* 인식 시작 — start() 자체가 실패해도 조용히 넘기지 않는다 */
 function srKick(reason){
@@ -991,13 +984,6 @@ function srKick(reason){
   if(mode !== 'rec' && mode !== 'starting') return;
   if(srRunning) return;
   clearTimeout(restartT); restartT = null;
-  if(srFails > 14 && lastSrError !== 'audio-capture' && lastSrError !== 'network'){
-    wantSr = false;
-    setSrDiag('err', '중단');
-    setBadge('⚠️ 전사를 다시 켜지 못했습니다 (' + (lastSrError || '알 수 없음') + ') — [전사] 배지를 눌러 재시도하세요', 'err');
-    showRetry();
-    return;
-  }
   if(!rec){ rec = buildRecognition(); }
   try{
     rec.start();
@@ -1019,14 +1005,12 @@ function srKick(reason){
     }
     lastSrError = name;
     srFails++;
-    setSrDiag('err', '시작 실패');
-    if(srFails <= 3){
-      restartT = setTimeout(function(){ restartT = null; srKick('retry-start'); }, 500 * srFails);
-    }else{
-      try{ rec.onend = null; rec.abort(); }catch(_){}
-      rec = null;
-      restartT = setTimeout(function(){ restartT = null; srKick('new-instance'); }, 900);
-    }
+    setSrDiag('warn', '재연결');
+    /* v5: 시작 자체가 실패해도 2초 마다 새 인스턴스로 계속 시도한다(포기 없음) */
+    try{ rec.onend = null; rec.onerror = null; rec.abort(); }catch(_){}
+    rec = null;
+    clearTimeout(restartT);
+    restartT = setTimeout(function(){ restartT = null; srKick('retry-start'); }, 2000);
   }
 }
 function srStop(){
@@ -1037,6 +1021,69 @@ function srStop(){
   if(r0){ try{ r0.onend = null; r0.onerror = null; r0.abort(); }catch(e){} }
   rec = null; srRunning = false;
   if(mode !== 'paused') setSrDiag('idle', '꺼짐');
+}
+
+/* ---------- 전사 공백 감시(v5, 12-09) ----------
+   마지막 확정/중간 결과 수신으로부터 15초 넘게 새 결과가 없으면
+   ① 배지를 '⚠️ 전사 공백 (오디오 녹음 계속)'으로 바꾸고
+   ② 공백 구간(마지막 인식 시점 ~ 재개 시점)을 기록해 종료 시 텔방 본문 하단에 남긴다.
+   오디오 녹음(MediaRecorder)은 이때도 절대 멈추지 않는다. */
+function noteSrResult(){
+  lastSrResultAt = Date.now();
+  if(srGapStartMs) closeSrGap();
+}
+function startGapWatch(){
+  stopGapWatch();
+  gapT = setInterval(gapTick, 1000);
+}
+function stopGapWatch(){ if(gapT){ clearInterval(gapT); gapT = null; } }
+function gapTick(){
+  if(mode !== 'rec' || !lastSrResultAt) return;
+  if(!srGapStartMs && Date.now() - lastSrResultAt >= SR_GAP_MS) openSrGap();
+  if(srGapStartMs){
+    setBadge('⚠️ 전사 공백 (오디오 녹음 계속)', 'err');
+    if(!(DIAG.sr.s === 'warn' && DIAG.sr.t === '공백')) setSrDiag('warn', '공백');
+  }
+}
+function openSrGap(){
+  srGapStartMs = Math.max(0, lastSrResultAt - (S ? S.startedAt : Date.now()) - pauseTotalMs);
+  setBadge('⚠️ 전사 공백 (오디오 녹음 계속)', 'err');
+  setSrDiag('warn', '공백');
+  addUiNote('(전사 공백 시작 — ' + hms(srGapStartMs) + ' 이후 인식 결과 없음 · 오디오는 계속)');
+  toast('전사 공백 — 15초 넘게 인식 결과가 없습니다. 오디오 녹음은 계속되니 중지 후 방의 오디오 파일과 대조하세요.', 5200);
+  saveLive();
+}
+function closeSrGap(){
+  if(!srGapStartMs) return;
+  var endMs = Math.max(srGapStartMs + 1000, elapsedMs());
+  var g = {s: srGapStartMs, e: endMs};
+  if(S){ if(!S.gaps) S.gaps = []; S.gaps.push(g); }
+  srGapStartMs = 0;
+  lastSrResultAt = Date.now();
+  addUiNote('(전사 재개 — 공백 ' + gapSpan(g) + ')');
+  if(mode === 'rec'){
+    setSrDiag('ok', '재개');
+    setBadge('🔴 녹음·전사 중 — 중지하면 텔방으로 자동 전송됩니다', 'err');
+  }
+  saveLive();
+}
+function gapSpan(g){ return hms(g.s) + ' ~ ' + hms(g.e); }
+/* 종료 시 텔방 본문 하단에 붙일 공백 구간 줄 */
+function gapLines(s){
+  var g = (s && s.gaps) ? s.gaps : [];
+  var out = [];
+  for(var i=0;i<g.length;i++) out.push('[전사 공백 구간: ' + gapSpan(g[i]) + ']');
+  return out;
+}
+/* 화면에만 남기는 안내 줄(전사 본문·문장 수에는 포함되지 않음) */
+function addUiNote(text){
+  if(!el.lines) return;
+  var span = document.createElement('span');
+  span.className = 'sg';
+  span.innerHTML = '<span class="ts" style="color:var(--warn)">' + esc(text) + '</span>';
+  el.lines.appendChild(span);
+  el.empty.classList.add('hide');
+  autoScroll();
 }
 function elapsedMs(){
   if(!S) return 0;
@@ -1120,6 +1167,7 @@ document.addEventListener('visibilitychange', function(){
 function teardownAudioSr(){
   wantSr = false; audioWanted = false;
   clearTimeout(restartT); restartT = null;
+  stopGapWatch(); srGapStartMs = 0; lastSrResultAt = 0;
   clearTimeout(audioStartT); clearTimeout(audioStopT); audioStopT = null;
   var r0 = rec;
   if(r0){
@@ -1212,6 +1260,7 @@ async function startRecording(){
     /* 전사(onstart)를 먼저 켜고, 그로부터 800ms(안 오면 최대 1.5초) 뒤에 오디오 녹음을 붙인다.
        기본 켜짐(11:32 확정) — 녹음 파일 저장 + 전사 + 텔방 전송을 동시에. */
     if(opt.audioRec) scheduleAudioBackup();
+    srGapStartMs = 0; lastSrResultAt = Date.now(); startGapWatch();
     startSrHealth();
     saveLive();
   }catch(e){
@@ -1292,6 +1341,10 @@ async function startAudioBackup(why){
 function pauseRecording(){
   if(mode !== 'rec') return;
   wantMic = false;
+  /* 진행 중인 공백은 일시정지 시점에서 닫아 기록한다 */
+  closeSrGap();
+  stopGapWatch();
+  lastSrResultAt = 0;
   srStop();
   if(interimTxt && S){
     addFinal(interimTxt.replace(/\s+$/,''));
@@ -1319,6 +1372,7 @@ function resumeRecording(){
   wantMic = true; wantSr = true; srFails = 0; lastSrError = '';
   srMicFails = 0; if(srSuspended){ srSuspended = false; setSrDiag('warn', '연결 중'); }
   srOnStartAt = 0;
+  srGapStartMs = 0; lastSrResultAt = Date.now(); startGapWatch();
   srSelfAbort();
   srKick('resume');
   if(opt.audioRec && !audioRunning() && !media) scheduleAudioBackup();
@@ -1334,6 +1388,8 @@ function cancelRecording(){
   wantMic = false;
   srStop();
   stopSrHealth();
+  stopGapWatch();
+  srGapStartMs = 0; lastSrResultAt = 0;
   clearTimeout(audioStartT); audioStartT = null; audioBackupWaiting = false;
   stopTimer();
   unlockScreen();
@@ -1389,6 +1445,10 @@ function finishStop(shouldSend){
     stopTimer();
     unlockScreen();
     stopSrHealth();
+    stopGapWatch();
+    /* 중지 시점에 아직 열려 있는 공백은 여기서 닫아 기록에 남긴다 */
+    closeSrGap();
+    lastSrResultAt = 0;
     clearTimeout(audioStartT); audioStartT = null; audioBackupWaiting = false;
     var s = S;
     if(interimTxt && s){
@@ -1450,6 +1510,8 @@ function header(s, full){
   lines.push('📌 ' + liveTitle(s));
   lines.push('🗓 ' + ymd(d1) + ' ' + hmStr(d1) + ' ~ ' + hmStr(d2) + ' (' + hm(Math.max(1000, Date.now()-s.startedAt)) + ')');
   lines.push('✍️ ' + full.length.toLocaleString() + '자 · ' + s.segs.length + '문장');
+  var gc = (s.gaps && s.gaps.length) ? s.gaps.length : 0;
+  if(gc) lines.push('⚠️ 전사 공백 ' + gc + '구간 — 본문 하단 참조(오디오 녹음은 계속됐습니다)');
   return lines.join('\n');
 }
 
@@ -1589,27 +1651,30 @@ async function sendSession(s, progress){
   checkCfg();
   var full = buildFull(s);
   if(!full.trim()) throw new Error('전사된 내용이 없습니다.');
+  /* v5: 전사 공백 구간을 본문 하단에 명시한다 */
+  var gl = gapLines(s);
+  var bodyFull = gl.length ? full + '\n\n' + gl.join('\n') : full;
   var head = header(s, full);
   var hasFile = !!opt.file;
   var split = [];
   var splitOn = opt.split || !hasFile;   /* 파일을 끄면 긴 글은 무조건 분할해야 본문이 보존됨 */
-  if(splitOn && full.length > 3500){
-    for(var i=0;i<full.length;i+=3800) split.push(full.slice(i, i+3800));
+  if(splitOn && bodyFull.length > 3500){
+    for(var i=0;i<bodyFull.length;i+=3800) split.push(bodyFull.slice(i, i+3800));
   }
   var total = 1 + (hasFile ? 1 : 0) + split.length;
   var step = 0;
   var P = function(msg){ step++; if(progress) progress(step, total, msg); };
 
-  if(head.length + 2 + full.length <= 3500){
+  if(head.length + 2 + bodyFull.length <= 3500){
     P('본문 전송');
-    await tgSend('sendMessage', {text: head + '\n\n' + full});
+    await tgSend('sendMessage', {text: head + '\n\n' + bodyFull});
   }else{
     P('요약 전송');
-    var cut = full.slice(0, 600);
+    var cut = bodyFull.slice(0, 600);
     var nl = cut.lastIndexOf('\n');
     if(nl > 200) cut = cut.slice(0, nl);
     await tgSend('sendMessage', {
-      text: head + '\n\n' + cut + '\n…(이하 생략)\n\n📎 전체 전문 ' + full.length.toLocaleString() + '자는 아래 .txt 파일로 첨부했습니다.' +
+      text: head + '\n\n' + cut + '\n…(이하 생략)\n\n📎 전체 전문 ' + bodyFull.length.toLocaleString() + '자는 아래 .txt 파일로 첨부했습니다.' +
             (split.length ? '\n(분할 메시지 ' + split.length + '통도 이어서 전송합니다)' : '')
     });
   }
@@ -1617,8 +1682,9 @@ async function sendSession(s, progress){
 
   if(hasFile){
     P('.txt 파일 전송');
-    var blob = new Blob([full], {type:'text/plain;charset=utf-8'});
-    await tgDoc(blob, txtName(s), '📄 ' + liveTitle(s) + ' · ' + full.length.toLocaleString() + '자');
+    var blob = new Blob([bodyFull], {type:'text/plain;charset=utf-8'});
+    await tgDoc(blob, txtName(s), '📄 ' + liveTitle(s) + ' · ' + bodyFull.length.toLocaleString() + '자' +
+      (gl.length ? ' · 전사 공백 ' + gl.length + '구간' : ''));
     await sleep(350);
   }
 
@@ -1630,7 +1696,7 @@ async function sendSession(s, progress){
     await sleep(400);
   }
 
-  return {chars: full.length, messages: total};
+  return {chars: bodyFull.length, messages: total};
 }
 
 async function sendCurrent(){
@@ -1984,19 +2050,21 @@ boot();
 
 /* ---------- 자가검증용 (읽기 전용 + 모의 주입) ---------- */
 window.__rec = {
-  version: '1.3.0',
+  version: '1.5.0',
   state: function(){
     var total = 0;
     for(var i=0;i<audioParts.length;i++) total += audioParts[i].size;
     return {
       mode: mode, segs: S ? S.segs.length : 0, chars: S ? buildFull(S).length : 0,
       interim: interimTxt, hasCfg: !!(cfg.token && cfg.chat), opt: Object.assign({}, opt),
-      audioBytes: total, audioParts: audioParts.length, audioMime: mediaMimeType,
+      audioBytes: total, audioParts: audioParts.length, audioMime: mediaMimeType, audioLastChunkAgoMs: lastChunkAt ? (Date.now() - lastChunkAt) : -1,
       audioPending: !!audioPending, recState: mediaRec ? mediaRec.state : 'none',
       srSupported: !!getSR(), srMode: srMode, srRunning: srRunning, srFails: srFails,
       lastSrError: lastSrError, lastGumError: lastGumError, diag: {sr:Object.assign({}, DIAG.sr), aud:Object.assign({}, DIAG.aud)},
       audioWanted: audioWanted, audioUnexpected: audioUnexpected, wantSr: wantSr, wantMic: wantMic,
       srSuspended: srSuspended, srMicFails: srMicFails, srOnStartAt: srOnStartAt, audioStartedAt: audioStartedAt,
+      srGap: {open: !!srGapStartMs, sinceMs: srGapStartMs, lastResultAt: lastSrResultAt, thresholdMs: SR_GAP_MS},
+      gaps: (S && S.gaps) ? JSON.parse(JSON.stringify(S.gaps)) : [], gapLines: S ? gapLines(S) : [],
       audioStartTries: audioStartTries, audioBackupWaiting: audioBackupWaiting,
       btnAudioHidden: !!(el.btnAudio && el.btnAudio.classList.contains('hide')),
       btnAudioText: el.btnAudio ? el.btnAudio.textContent : '',
