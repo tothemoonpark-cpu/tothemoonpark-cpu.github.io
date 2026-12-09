@@ -1,5 +1,5 @@
 /* 강연 전사 앱 서비스워커 — 셸만 캐시, 설정·토큰은 절대 캐시하지 않음 */
-const CACHE = 'rec-shell-v7';
+const CACHE = 'rec-shell-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
