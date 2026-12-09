@@ -1329,9 +1329,9 @@ el.btnSet.addEventListener('click', function(){
 el.btnClose.addEventListener('click', function(){ el.modal.classList.add('hide'); });
 el.modal.addEventListener('click', function(e){ if(e.target === el.modal) el.modal.classList.add('hide'); });
 
-/* 오디오 녹음을 끄면 텔방 자동 전송도 같이 꺼진다(전송할 파일이 없으므로) */
+/* 오디오 녹음과 텔방 자동 전송은 한 쌍 — 한쪽을 끄면 둘 다 꺼지고, 다시 켜면 함께 켜진다 */
 el.optAudioTg.addEventListener('change', function(){ if(el.optAudioTg.checked) el.optAudioRec.checked = true; });
-el.optAudioRec.addEventListener('change', function(){ if(!el.optAudioRec.checked) el.optAudioTg.checked = false; });
+el.optAudioRec.addEventListener('change', function(){ el.optAudioTg.checked = el.optAudioRec.checked; });
 
 el.btnSave.addEventListener('click', function(){
   var t = el.inToken.value.trim(), c = el.inChat.value.trim();
