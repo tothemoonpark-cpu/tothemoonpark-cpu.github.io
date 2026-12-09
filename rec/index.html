@@ -1567,10 +1567,17 @@ async function sendAudioParts(s){
       if(total > 1) cap += ' (' + (j+1) + '/' + total + ' · ' + mb(job.blob.size) + ')';
       cap += job.note;
       await withRetry((function(bb, nn, cc){ return function(){ return tgDoc(bb, nn, cc); }; })(job.blob, job.name, cap), 2);
-      if(mode === 'done') setBadge('🎧 오디오 백업 텔방 전송 ' + (j+1) + '/' + total + ' 완료', 'ok');
+      if(mode === 'done') setBadge('🎧 오디오 파일 텔방 전송 ' + (j+1) + '/' + total + ' 완료', 'ok');
       if(j < total - 1) await sleep(500);
     }
-    toast('오디오 백업을 텔방으로 보냈습니다 🎧' + (total > 1 ? ' (' + total + '조각)' : ''), 3600);
+    /* 전사·오디오가 둘 다 끝난 뒤의 화면 — 무엇이 보내졌는지 한 줄로 남긴다 */
+    if(mode === 'done'){
+      var txDone = !!(S && S.unsent === false);
+      setBadge(txDone
+        ? '✅ 전사 전문 + 오디오 파일 모두 텔방 전송 완료 · [💾 오디오 파일 저장]으로 폰에도 저장'
+        : '✅ 오디오 파일 텔방 전송 완료 · [💾 오디오 파일 저장]으로 폰에도 저장', 'ok');
+    }
+    toast('오디오 파일을 텔방으로 보냈습니다 🎧' + (total > 1 ? ' (' + total + '조각)' : ''), 3600);
   }catch(e){
     if(el.btnAudioTg) el.btnAudioTg.classList.remove('hide');
     if(mode === 'done' || mode === 'error') setBadge('⚠️ 오디오 백업 전송 실패 — [🎧 오디오 재전송]을 눌러 주세요', 'err');
