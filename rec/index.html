@@ -1478,15 +1478,19 @@ window.__rec = {
     for(var i=0;i<audioParts.length;i++) out.push({size: audioParts[i].size, type: audioParts[i].type});
     return {parts: out, mime: mediaMimeType, recState: mediaRec ? mediaRec.state : 'none', pending: !!audioPending};
   },
-  /* 검증용: 실제 마이크(또는 크롬 가짜 마이크)로 N초 녹음해 Blob 생성까지만 확인한다. 텔방 전송은 하지 않는다. */
-  audioSelfTest: function(seconds){
+  /* 검증용: 실제 마이크(또는 지정한 스트림)로 N초 녹음해 Blob 생성까지만 확인한다. 텔방 전송은 하지 않는다. */
+  audioSelfTest: function(seconds, streamFactory){
     var sec = Math.max(1, Math.min(30, seconds || 3));
     return new Promise(function(resolve){
       var out = {ok:false, parts:0, bytes:0, mime:'', error:''};
-      if(!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-        out.error = 'MediaRecorder/getUserMedia 미지원'; return resolve(out);
-      }
-      navigator.mediaDevices.getUserMedia({audio:{channelCount:1}}).then(function(stream){
+      if(!window.MediaRecorder){ out.error = 'MediaRecorder 미지원'; return resolve(out); }
+      var src = null;
+      try{
+        if(typeof streamFactory === 'function') src = Promise.resolve(streamFactory());
+        else if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) src = navigator.mediaDevices.getUserMedia({audio:{channelCount:1}});
+        else { out.error = 'getUserMedia 미지원'; return resolve(out); }
+      }catch(e){ out.error = String((e && e.message) || e); return resolve(out); }
+      src.then(function(stream){
         media = stream;
         audioParts = []; partChunks = []; partBytes = 0; audioBlob = null; audioBroken = false; audioDiscard = false;
         audioWanted = true; audioPending = null;
