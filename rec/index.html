@@ -616,7 +616,7 @@ function finishAudioParts(){
   if(audioParts.length > 1) toast('오디오가 커서 ' + audioParts.length + '조각으로 나눠 전송합니다 (조각마다 재생 가능)', 3600);
   flushAudioSend();
 }
-function mb(n){ return (n/1048576).toFixed(1) + 'MB'; }
+function mb(n){ return n < 1048576 ? Math.round(n/1024) + 'KB' : (n/1048576).toFixed(1) + 'MB'; }
 function stopMediaRecorder(discard){
   audioWanted = false;
   if(discard) audioDiscard = true;
@@ -1023,6 +1023,8 @@ function requestAudioSend(session){
   if(!session) return;
   audioPending = session;
   audioWaitUntil = Date.now() + 12000;   /* 조각 마감을 기다리는 한도 */
+  /* 어떤 이유로든 조각이 안 오면 대기열을 비워 다음 녹음에 섞이지 않게 한다 */
+  setTimeout(function(){ if(audioPending === session) audioPending = null; }, 15000);
   flushAudioSend();
 }
 function flushAudioSend(){
