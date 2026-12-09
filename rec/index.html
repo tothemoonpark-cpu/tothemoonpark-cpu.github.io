@@ -695,6 +695,13 @@ function buildRecognition(){
     }
     if(err === 'audio-capture'){
       setBadge('⚠️ 마이크를 찾지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인하세요.', 'err');
+      /* 오디오 백업이 마이크를 붙잡아 인식이 막힌 경우 → 백업을 끄고 전사 우선으로 되돌린다.
+         이미 녹음된 조각은 그대로 두어 종료할 때 보낸다. */
+      if(media || mediaRec){
+        audioWanted = false;
+        stopMediaRecorder(false);
+        toast('오디오 백업을 끄고 전사만 계속합니다 (마이크 공유 문제)', 4500);
+      }
     }
     /* no-speech / network / aborted → onend에서 자동 재시작 */
   };
