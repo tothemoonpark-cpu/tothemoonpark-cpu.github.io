@@ -260,9 +260,10 @@
     <div class="playlist" id="playlist"></div>
 
     <div class="tip">
+      ✅ <b>다른 앱·화면 꺼짐 백그라운드 자동 넘김</b> 적용 완료 (유튜브 순정 연속재생·무한반복 모드)<br>
+      <a id="native-yt-link" href="#" style="color:#38bdf8;font-weight:700;">▶ 유튜브 순정 연속재생 목록으로 바로 열기</a><br>
       📚 <a href="kangshinjoo.html" style="color:#38bdf8;">강신주 철학자 유튜브 강연 플레이리스트(최신순 자동재생) 보러 가기</a><br>
-
-      화면이 꺼져도 소리만 계속 들으시려면 <b>Brave 브라우저</b>(설정 → 백그라운드 재생 켜기) 또는 <b>삼성 인터넷</b>에서 이 페이지를 열어 재생해 주세요.
+      <span style="opacity:0.85;">※ 광고 없이 듣기: 주소창 사자(🛡️) → 트래커/광고 차단 <b>공격적으로</b> · 설정 → <b>백그라운드 재생 켜기</b></span>
     </div>
   </div>
 
@@ -359,6 +360,12 @@
     const curTime = document.getElementById("cur-time");
     const durTime = document.getElementById("dur-time");
     const playlistEl = document.getElementById("playlist");
+    const nativeYtLink = document.getElementById("native-yt-link");
+
+    // 네이티브 유튜브 순정 연속재생 URL (Brave Shields 공격적 차단 시 광고 없이 백그라운드 다음곡 100% 보장)
+    if (nativeYtLink) {
+      nativeYtLink.href = "https://www.youtube.com/watch_videos?video_ids=" + TRACKS.map((t) => t.videoId).join(",");
+    }
 
     function fmt(sec) {
       sec = Math.max(0, Math.floor(sec || 0));
@@ -396,50 +403,84 @@
       renderPlaylist();
 
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: t.title,
-          artist: t.artist,
-          album: "대표님 전용 플레이리스트"
-        });
-        navigator.mediaSession.setActionHandler("play", () => player && player.playVideo());
-        navigator.mediaSession.setActionHandler("pause", () => player && player.pauseVideo());
-        navigator.mediaSession.setActionHandler("previoustrack", () => prevTrack());
-        navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack());
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: t.title,
+            artist: t.artist,
+            album: "박근필 대표님 전용 플레이리스트"
+          });
+          navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+          navigator.mediaSession.setActionHandler("play", () => player && player.playVideo());
+          navigator.mediaSession.setActionHandler("pause", () => player && player.pauseVideo());
+          navigator.mediaSession.setActionHandler("previoustrack", () => prevTrack());
+          navigator.mediaSession.setActionHandler("nexttrack", () => nextTrack());
+        } catch (err) {
+          // 일부 브라우저 미지원 무시
+        }
+      }
+    }
+
+    function syncFromPlayer() {
+      if (!player || typeof player.getPlaylistIndex !== "function") return;
+      const pIdx = player.getPlaylistIndex();
+      if (typeof pIdx === "number" && pIdx >= 0 && pIdx < TRACKS.length && pIdx !== currentIndex) {
+        currentIndex = pIdx;
+        usedFallback = false;
+        updateHeader();
       }
     }
 
     function playTrack(idx) {
       currentIndex = (idx + TRACKS.length) % TRACKS.length;
       usedFallback = false;
-      const t = TRACKS[currentIndex];
-      if (player && player.loadVideoById) {
-        player.loadVideoById(t.videoId);
+      if (player && typeof player.playVideoAt === "function") {
+        player.playVideoAt(currentIndex);
+      } else if (player && typeof player.loadVideoById === "function") {
+        player.loadVideoById(TRACKS[currentIndex].videoId);
       }
       isPlaying = true;
       updateHeader();
     }
 
     function nextTrack() {
-      playTrack(currentIndex + 1);
+      if (player && typeof player.nextVideo === "function") {
+        player.nextVideo();
+      } else {
+        playTrack(currentIndex + 1);
+      }
     }
 
     function prevTrack() {
-      playTrack(currentIndex - 1);
+      if (player && typeof player.previousVideo === "function") {
+        player.previousVideo();
+      } else {
+        playTrack(currentIndex - 1);
+      }
     }
 
     window.onYouTubeIframeAPIReady = function () {
+      // ★ 핵심 수정: JS loadVideoById 대신 유튜브 순정 playlist + loop=1 사용.
+      // 안드로이드 Brave에서 화면 꺼짐/다른 앱 전환 시 부모 JS 타이머·메시지가 정지되어도
+      // 유튜브 iframe 내부 플레이어가 자체적으로 다음 곡으로 넘기고 1번으로 무한 반복함.
       player = new YT.Player("yt-player", {
         videoId: TRACKS[0].videoId,
         playerVars: {
+          playlist: TRACKS.slice(1).map((t) => t.videoId).join(","),
+          loop: 1,
           playsinline: 1,
           rel: 0,
           modestbranding: 1
         },
         events: {
           onReady: () => {
+            if (player && typeof player.setLoop === "function") {
+              player.setLoop(true);
+            }
+            syncFromPlayer();
             updateHeader();
           },
           onStateChange: (e) => {
+            syncFromPlayer();
             if (e.data === YT.PlayerState.PLAYING) {
               isPlaying = true;
               updateHeader();
@@ -447,12 +488,21 @@
               isPlaying = false;
               updateHeader();
             } else if (e.data === YT.PlayerState.ENDED) {
-              nextTrack();
+              // 순정 playlist + loop=1이 자체 전환하며, 혹시 정지된 경우에만 보조 호출
+              setTimeout(() => {
+                if (player && typeof player.getPlayerState === "function") {
+                  const st = player.getPlayerState();
+                  if (st === YT.PlayerState.ENDED) {
+                    nextTrack();
+                  }
+                }
+              }, 1200);
             }
           },
           onError: () => {
+            syncFromPlayer();
             const t = TRACKS[currentIndex];
-            if (!usedFallback && t.fallbackId && player) {
+            if (!usedFallback && t && t.fallbackId && player) {
               usedFallback = true;
               player.loadVideoById(t.fallbackId);
             } else {
@@ -462,6 +512,12 @@
         }
       });
     };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        syncFromPlayer();
+      }
+    });
 
     playBtn.addEventListener("click", () => {
       if (!player) return;
