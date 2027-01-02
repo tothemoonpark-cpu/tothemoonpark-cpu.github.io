@@ -54,6 +54,29 @@
       padding: 4px 10px;
       border-radius: 999px;
     }
+    .native-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #082f49;
+      font-size: 14px;
+      font-weight: 800;
+      text-decoration: none;
+      letter-spacing: -0.01em;
+      box-shadow: 0 8px 20px rgba(56, 189, 248, 0.25);
+    }
+    .native-cta-sub {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.45;
+      margin-top: -8px;
+    }
     .player-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -231,6 +254,14 @@
       <div class="loop-badge">전곡 순서대로 무한반복</div>
     </div>
 
+    <a id="native-yt-top" class="native-cta" href="https://www.youtube.com/watch_videos?video_ids=Snyan1_jGWc,_Ngk-DCHfD0,pNi9PjmbUrI,JJx_WQXOeK0,hmkyP9yHzNQ,7goHyFzym2I,_9EJu6N4ACc,RVDCeVG90Rg,XTsdPeUKlZg,Vm-sct6il_0,c3qO96QK3QE,n0j9x8o8K8w">
+      🎧 백그라운드 끊김 없이 12곡 연속재생 (유튜브 순정)
+    </a>
+    <div class="native-cta-sub">
+      브레이브는 <b>youtube.com 직접 열기</b>에서만 다음 곡 멈춤 방지 기능이 작동합니다.<br>
+      화면 끄고·다른 앱 쓸 땐 위 버튼으로 여세요! (열린 뒤 🔁 반복재생 켜기)
+    </div>
+
     <div class="player-card">
       <div class="video-box">
         <div id="yt-player"></div>
@@ -260,10 +291,10 @@
     <div class="playlist" id="playlist"></div>
 
     <div class="tip">
-      ✅ <b>다른 앱·화면 꺼짐 백그라운드 자동 넘김</b> 적용 완료 (유튜브 순정 연속재생·무한반복 모드)<br>
-      <a id="native-yt-link" href="#" style="color:#38bdf8;font-weight:700;">▶ 유튜브 순정 연속재생 목록으로 바로 열기</a><br>
+      💡 다른 앱·화면 꺼짐에서 다음 곡이 멈춘다면 위 파란 버튼(<b>유튜브 순정 12곡 연속재생</b>)으로 열어 주세요.<br>
+      <a id="native-yt-link" href="#" style="color:#38bdf8;font-weight:700;">▶ 유튜브 순정 연속재생 목록 바로 열기</a><br>
       📚 <a href="kangshinjoo.html" style="color:#38bdf8;">강신주 철학자 유튜브 강연 플레이리스트(최신순 자동재생) 보러 가기</a><br>
-      <span style="opacity:0.85;">※ 광고 없이 듣기: 주소창 사자(🛡️) → 트래커/광고 차단 <b>공격적으로</b> · 설정 → <b>백그라운드 재생 켜기</b></span>
+      <span style="opacity:0.85;">※ 광고 없이 듣기: Brave ⋮ → 설정 → 미디어 → <b>백그라운드 재생 켜기</b> · 주소창 사자(🛡️) 광고 차단 <b>공격적으로</b></span>
     </div>
   </div>
 
@@ -393,6 +424,20 @@
       });
     }
 
+    function updateActiveRow() {
+      const items = playlistEl.querySelectorAll(".item");
+      if (items.length !== TRACKS.length) {
+        renderPlaylist();
+        return;
+      }
+      items.forEach((btn, idx) => {
+        const active = idx === currentIndex;
+        btn.classList.toggle("active", active);
+        const st = btn.querySelector(".item-status");
+        if (st) st.textContent = active ? (isPlaying ? "재생 중" : "대기") : "";
+      });
+    }
+
     function updateHeader() {
       const t = TRACKS[currentIndex];
       nowNum.textContent = `TRACK ${currentIndex + 1} / ${TRACKS.length}`;
@@ -400,7 +445,7 @@
       nowArtist.textContent = t.artist;
       playBtn.textContent = isPlaying ? "⏸" : "▶";
       document.title = `${isPlaying ? "▶ " : ""}${t.title} - ${t.artist}`;
-      renderPlaylist();
+      updateActiveRow();
 
       if ("mediaSession" in navigator) {
         try {
